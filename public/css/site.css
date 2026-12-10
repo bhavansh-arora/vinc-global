@@ -156,11 +156,25 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 .cta-orb.b { width: 260px; height: 260px; right: -60px; bottom: -80px; background: var(--teal); animation-delay: -3s; }
 
 /* Footer */
-.site-footer { padding: 40px 0 34px; border-top: 1px solid var(--line); font-size: var(--t-small); color: var(--muted); }
-.foot-row { display: flex; justify-content: space-between; gap: 22px; flex-wrap: wrap; align-items: start; }
-.foot-links { display: flex; gap: 18px; flex-wrap: wrap; }
-.foot-links a { text-decoration: none; font-weight: 600; color: var(--ink-2); }
-.foot-links a:hover { color: var(--teal); }
+/* Footer: the same band as vinc-lab.com */
+.site-footer { background: var(--band); color: var(--on-band); padding-block: 48px 32px; }
+.site-footer a { color: inherit; }
+.site-footer .foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: end; }
+.site-footer .foot blockquote { margin: 0; font-family: var(--display); font-style: italic; font-size: clamp(1.4rem, 1.1rem + 1.2vw, 2rem); line-height: 1.25; max-width: 24ch; }
+.foot-parts { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 28px; }
+.foot-parts i { flex: 1; }
+.foot-info { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 20px 40px; margin-top: 32px; }
+.foot-head { font-family: var(--mono); font-size: var(--t-label); letter-spacing: .12em; text-transform: uppercase; opacity: .7; margin: 0 0 6px; }
+.site-footer address { font-style: normal; font-size: var(--t-small); line-height: 1.55; opacity: .9; max-width: 46ch; }
+.foot-info a, .foot-sites a { font-size: var(--t-small); }
+.foot-sites { display: grid; gap: 4px; }
+.policies { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 28px; padding-top: 20px; border-top: 1px solid color-mix(in srgb, var(--on-band) 25%, transparent); }
+.policies a, .foot-info a { text-decoration: none; opacity: .85; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .3s ease, opacity .2s; }
+.policies a { font-size: var(--t-small); }
+.policies a:hover, .foot-info a:hover { opacity: 1; background-size: 100% 1px; }
+.site-footer .copyright { margin: 14px 0 0; font-size: .8125rem; opacity: .65; }
+.site-footer .fine { margin: 8px 0 0; font-size: .75rem; line-height: 1.5; opacity: .5; max-width: 90ch; }
+@media (max-width: 720px) { .site-footer .foot, .foot-info { grid-template-columns: 1fr; } }
 .fine { font-size: .82rem; margin-top: 18px; max-width: 60em; }
 
 /* ---------- Auth pages ---------- */

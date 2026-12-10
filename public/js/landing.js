@@ -210,6 +210,9 @@
       });
     }
 
+    const fy = document.getElementById('foot-year');
+    if (fy) fy.textContent = String(new Date().getFullYear());
+
     // Public news
     VG.api('/api/auth/news').then((items) => {
       if (!items || !items.length) return;
