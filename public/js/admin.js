@@ -281,7 +281,7 @@
           <p class="muted small" style="margin-top:-4px">Share the ID with the person. They sign up with it and choose a password, then you approve them.</p>
           <div class="seg" id="gen-role" style="margin-bottom:10px"><button type="button" aria-pressed="true" data-value="advisor">Advisor</button><button type="button" aria-pressed="false" data-value="investor">Investor</button><button type="button" aria-pressed="false" data-value="steam_ie">STEAM-IE shareholder</button><button type="button" aria-pressed="false" data-value="observer">Observer</button></div>
           <div class="steam-note" id="gen-steam" hidden><span class="steam-ic">${VG.icon.spark}</span><div><b>Share swap from STEAM-IE</b><p>For STEAM-IE shareholders joining VINC through the share swap. They are investors in the portal (data room, investment tracking, Ask the Founder). No onboarding agreement is sent to them for now: their own agreement will be added later from Agreements.</p></div></div>
-          <div class="steam-note" id="gen-obs" hidden><span class="steam-ic">${VG.icon.eye}</span><div><b>Observer: documents only</b><p>Sees the data room documents shared with everyone, view only, and nothing else. They can upgrade themselves to advisor whenever they are ready (you get an email). A password is generated and shown to you once. <a href="#" id="gen-obs-list">See all observers ↓</a></p></div></div>
+          <div class="steam-note" id="gen-obs" hidden><span class="steam-ic">${VG.icon.eye}</span><div><b>Observer: documents only</b><p>Sees the data room documents shared with everyone, view only, and nothing else. They can upgrade themselves to advisor whenever they are ready (you get an email). With an email, we send them their VINC ID and an activation link: they sign up and are in at once, with no approval needed. Without one, a password is shown to you once. <a href="#" id="gen-obs-list">See all observers ↓</a></p></div></div>
           <div class="form-row">
             <label class="field"><span>Name <span class="hint" id="gen-name-hint">optional</span></span><input class="input" name="name"></label>
             <label class="field"><span>Email <span class="hint">we email the ID here</span></span><input class="input" type="email" name="email"></label>
@@ -317,7 +317,7 @@
       $('#gen-obs').hidden = !obs;
       $('#gen-more').hidden = obs;
       $('#gen-name-hint').textContent = obs ? 'required' : 'optional';
-      $('#gen-form [name=email]').previousElementSibling.querySelector('.hint').textContent = obs ? 'optional' : 'we email the ID here';
+      $('#gen-form [name=email]').previousElementSibling.querySelector('.hint').textContent = obs ? 'we email the invitation here' : 'we email the ID here';
       $('#gen-form [type=submit]').innerHTML = `${VG.icon.spark} ${obs ? 'Create observer login' : 'Generate ID'}`;
       uidInput.placeholder = v === 'steam_ie' ? 'VG-SIE-XXXXXX' : v === 'investor' ? 'VG-INV-XXXXXX' : 'VG-ADV-XXXXXX';
     });
@@ -333,7 +333,7 @@
             if (!String(f.name || '').trim()) { $('#gen-err').textContent = 'Enter the observer’s name.'; return; }
             const o = await VG.api('/api/admin/observers', { body: { name: f.name, email: f.email, uid: f.uid } });
             e.target.reset();
-            showObserverLogin(o);
+            if (o.invited) showObserverInvited(o); else showObserverLogin(o);
             paintObservers();
             return;
           }
@@ -348,6 +348,17 @@
     $('#m-filter').addEventListener('change', paintMembers);
     $('#m-type').addEventListener('change', paintMembers);
     paintMembers();
+  }
+
+  // An observer invited by email: they activate from the link and are approved automatically.
+  function showObserverInvited(o) {
+    const sent = o.emailed && o.email_configured;
+    const link = `${location.origin}/signup?uid=${encodeURIComponent(o.uid)}&as=observer`;
+    $('#gen-result').innerHTML = `<div class="id-card"><p class="label">Observer invited</p>
+      <div class="uid">${VG.esc(o.uid)}</div>
+      <p style="margin:0 0 16px;font-size:.9rem;opacity:.85">${VG.esc(o.name)} · documents only. ${sent ? `Invitation emailed to ${VG.esc(o.email)}.` : 'Email is not set up on the server yet, so the invitation was not delivered: share the activation link yourself.'} They sign up from the link and are in straight away, with no approval needed.</p>
+      <div class="btn-row"><button class="btn btn-amber btn-sm" type="button" id="obs-copy">${VG.icon.copy} Copy activation link</button></div></div>`;
+    $('#obs-copy').addEventListener('click', () => copy(link));
   }
 
   // A new observer's login, shown once (the password is not stored in readable form).
@@ -422,7 +433,7 @@
           <label class="field"><span>VINC ID <span class="hint">leave empty for VG-OBS-01, 02…</span></span><input class="input mono" name="uid" placeholder="VG-OBS-01" maxlength="40"></label>
         </div>
         <label class="check" style="margin-bottom:8px"><input type="checkbox" id="obs-invite" checked> Email them their VINC ID and a link to choose a password</label>
-        <p class="muted small" id="obs-hint">Like the onboarding email members get. Without an email address, a password is generated and shown to you once to share privately.</p>
+        <p class="muted small" id="obs-hint">Like the onboarding email members get: they sign up from the link and are in at once, with no approval needed. Without an email address, a password is generated and shown to you once to share privately.</p>
         <p class="form-error" id="obs-err"></p>
         <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Create observer login</button><button class="btn btn-soft btn-sm" type="button" id="obs-cancel">Cancel</button></div>
       </form>

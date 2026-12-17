@@ -87,6 +87,7 @@ r.post('/signup', A.rateLimit, (req, res) => {
     db.prepare(`UPDATE users SET name = ?, email = ?, phone = ?, organisation = ?, password_hash = ?, status = 'active', access_type = 'permanent', approved_at = ?, signup_at = ? WHERE id = ?`)
       .run(name, email, phone, organisation, bcrypt.hashSync(password, 10), Date.now(), Date.now(), u.id);
     A.logAccess(u.id, 'signup', 'observer');
+    notify.adminObserverJoined(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id));
     A.clearRateLimit(req);
     A.createSession(res, u.id);
     return res.json({ user: A.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)) });

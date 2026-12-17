@@ -32,7 +32,7 @@ function invitation(u) {
         : `You have been invited to VINC Global, the private portal for the ${u.role === 'investor' ? 'investors' : 'advisors'} who back ${company()}.`,
       'Use your VINC ID below to sign up and choose a password. The team will then open the doors for you.'],
     facts: [['Your VINC ID', u.uid], ['Role', require('./auth').memberLabel(u)]],
-    button: { text: 'Activate my VINC ID', path: `/signup?uid=${encodeURIComponent(u.uid)}` },
+    button: { text: 'Activate my VINC ID', path: `/signup?uid=${encodeURIComponent(u.uid)}${u.role === 'observer' ? '&as=observer' : ''}` },
   });
 }
 
@@ -216,6 +216,13 @@ function adminObserverUpgraded(u) {
     button: { text: 'Open members', path: '/admin#members' } });
 }
 
+function adminObserverJoined(u) {
+  toAdmin({ kind: 'admin', subject: `${u.name || u.uid} activated their observer ID`, title: 'An observer is in',
+    lines: [`${u.name || u.uid} activated their VINC ID from your invitation. Observers are approved automatically, so there is nothing for you to do. They can read the documents shared with everyone.`],
+    facts: [['Name', u.name || '—'], ['VINC ID', u.uid], ...(u.email ? [['Email', u.email]] : [])],
+    button: { text: 'Open members', path: '/admin#members' } });
+}
+
 function idRequested(r) {
   toAdmin({
     kind: 'admin', subject: `VINC ID request from ${r.name}`, title: 'Someone asked for a VINC ID', replyTo: r.email,
@@ -279,5 +286,5 @@ module.exports = {
   agreementReady, agreementSignedAdmin, agreementExecuted, agreementVoided,
   invitation, loginReady, approved, kycReviewed, investmentRecorded, certificateIssued,
   newsPublished, documentPublished, priceUpdated, founderReplied,
-  adminSignup, adminNewMessage, adminKycUploaded, idRequested, adminInvoiceUploaded, invoiceReviewed, adminObserverUpgraded,
+  adminSignup, adminNewMessage, adminKycUploaded, idRequested, adminInvoiceUploaded, invoiceReviewed, adminObserverUpgraded, adminObserverJoined,
 };

@@ -51,6 +51,17 @@
     const meterLabel = document.getElementById('meter-label');
     const params = new URLSearchParams(location.search);
     if (params.get('uid')) form.uid.value = params.get('uid');
+    // Observers invited by email are approved automatically: say so instead of "the team approves".
+    if (params.get('as') === 'observer' || /^VG-OBS-/i.test(params.get('uid') || '')) {
+      const sub = document.querySelector('#signup-card .sub');
+      if (sub) sub.textContent = 'You are invited as an observer. Your access opens as soon as you sign up: no approval needed.';
+      const h2 = document.querySelector('aside h2'), lead = document.querySelector('aside h2 + p');
+      if (h2) h2.textContent = 'Welcome to VINC.';
+      if (lead) lead.textContent = 'Your ID was created by the VINC team just for you. Set your password and tell us how to reach you, and you are in.';
+      const points = document.querySelectorAll('.auth-points li');
+      if (points[1]) points[1].lastChild.textContent = 'Your ID is active at once: no approval step for observers';
+      if (points[2]) points[2].lastChild.textContent = 'Read the shared documents, and become an advisor whenever you are ready';
+    }
     pwd.addEventListener('input', () => {
       const s = VG.strength(pwd.value);
       meter.style.setProperty('--p', (pwd.value ? Math.max(8, s.score * 20) : 0) + '%');

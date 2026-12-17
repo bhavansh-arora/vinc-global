@@ -189,7 +189,7 @@ test('observers get the onboarding email and activate their own VINC ID', async 
   const email = mail.sent.find((m) => m.to === 'neha.obs@example.com');
   assert.ok(email, 'onboarding email sent');
   assert.match(email.subject, new RegExp(o.body.uid));
-  assert.match(JSON.stringify(email), new RegExp(`/signup\\?uid=${o.body.uid}`));
+  assert.match(JSON.stringify(email), new RegExp(`/signup\\?uid=${o.body.uid}&as=observer`));
   assert.match(JSON.stringify(email), /as an observer/);
 
   // They cannot log in before activating; activating opens their page straight away (no approval step)
@@ -200,6 +200,14 @@ test('observers get the onboarding email and activate their own VINC ID', async 
   assert.equal(s.body.user.role, 'observer');
   assert.equal(s.body.user.state, 'active');
   assert.equal((await c('GET', '/api/cs/documents')).status, 200);
+  // Approved automatically: nothing waits in the admin's approvals, and the admin only gets an FYI
+  assert.equal((await admin('GET', '/api/admin/stats')).body.pending, 0);
+  await mail.drain();
+  const fyi = mail.sent.find((m) => m.to === process.env.ADMIN_EMAIL && /activated their observer ID/.test(m.subject));
+  assert.ok(fyi, 'admin told the observer is in');
+  assert.ok(!mail.sent.some((m) => /waiting for approval/.test(m.subject)), 'no approval request for observers');
+  // Logging out and back in with their own password works
+  assert.equal((await client()('POST', '/api/auth/login', { uid: o.body.uid, password: 'Observer123' })).status, 200);
   assert.equal((await c('POST', '/api/auth/signup', { uid: o.body.uid, name: 'X', email: 'x@example.com', password: 'Observer123' })).status, 409);
 
   // Without an email: a generated password as before
