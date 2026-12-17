@@ -69,6 +69,7 @@ function memberLabel(u) {
   if (!u) return '';
   if (u.role === 'admin') return 'Admin';
   if (u.role === 'viewer') return u.organisation ? `${u.organisation} (view only)` : 'View only';
+  if (u.role === 'observer') return 'Observer';
   if (u.role === 'investor' && u.investor_type === 'steam_ie') return 'STEAM-IE shareholder';
   return u.role === 'investor' ? 'Investor' : 'Advisor';
 }
@@ -117,6 +118,14 @@ function requireSigner(req, res, next) {
   next();
 }
 
+/** View-only accounts and observers with live access: the documents page (/cs). */
+function requireViewOnly(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Please log in.' });
+  if (req.user.role !== 'viewer' && req.user.role !== 'observer') return res.status(403).json({ error: 'This area is for view-only accounts.' });
+  if (accessState(req.user) !== 'active') return res.status(403).json({ error: 'Your access is not active.' });
+  next();
+}
+
 function requireViewer(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Please log in.' });
   if (req.user.role !== 'viewer') return res.status(403).json({ error: 'This area is for view-only accounts.' });
@@ -147,5 +156,5 @@ function tempHours() {
 
 module.exports = {
   createSession, destroySession, loadUser, accessState, publicUser,
-  isMember, isSigner, partyTitle, canSeeKyc, kycDefault, memberLabel, requireAuth, requireAdmin, requireMember, requireViewer, requireSigner, rateLimit, clearRateLimit, logAccess, tempHours,
+  isMember, isSigner, partyTitle, canSeeKyc, kycDefault, memberLabel, requireAuth, requireAdmin, requireMember, requireViewer, requireViewOnly, requireSigner, rateLimit, clearRateLimit, logAccess, tempHours,
 };

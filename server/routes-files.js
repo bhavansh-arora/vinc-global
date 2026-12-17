@@ -14,6 +14,7 @@ r.use(A.requireAuth);
 const isAdmin = (req) => req.user.role === 'admin';
 const isActiveMember = (req) => A.isMember(req.user) && A.accessState(req.user) === 'active';
 const isActiveViewer = (req) => req.user.role === 'viewer' && A.accessState(req.user) === 'active';
+const isActiveObserver = (req) => req.user.role === 'observer' && A.accessState(req.user) === 'active';
 
 function sendStored(res, row, { download = false } = {}) {
   const p = up.storedPath(row.stored_name);
@@ -28,6 +29,7 @@ function sendStored(res, row, { download = false } = {}) {
 
 function canSeeDocument(req, d) {
   if (isAdmin(req) || isActiveViewer(req)) return true;      // view-only accounts see everything published
+  if (isActiveObserver(req)) return d.audience_user_id == null; // observers: what is shared with everyone
   if (!isActiveMember(req)) return false;
   return d.audience_user_id == null || d.audience_user_id === req.user.id;
 }
@@ -110,6 +112,13 @@ r.get('/doc/:id/link', async (req, res) => {
   let host = d.url; try { host = new URL(d.url).host; } catch { /* keep */ }
   res.setHeader('Cache-Control', 'no-store, private');
   res.json({ url: d.url, host, ...info, message: info.reason ? links.REASONS[info.reason] : null });
+});
+
+// An advisor's invoice: the admin and the advisor who uploaded it.
+r.get('/invoice/:id/raw', (req, res) => {
+  const d = db.prepare('SELECT * FROM advisor_invoices WHERE id = ?').get(req.params.id);
+  if (!d || (!isAdmin(req) && d.user_id !== req.user.id)) return res.status(404).json({ error: 'Not found.' });
+  sendStored(res, d);
 });
 
 r.get('/kyc/:id/raw', (req, res) => {

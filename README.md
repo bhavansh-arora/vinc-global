@@ -31,6 +31,14 @@ It uses the same look as [vinc-lab.com](https://vinc-lab.com) and [lms.vinc-lab.
 - **Joining VINC animation**: right after login, people walk up in a queue and step through a glowing VINC doorway. The advisor's own figure, tagged "You", is last in line, and when it walks in there's a burst of confetti and the dashboard rises into place card by card. It plays once per login and can be skipped (button or Esc). People who prefer reduced motion don't see it. On the waiting-for-approval screen, the advisor stands at a closed door that swings open and lets them in when the team approves.
 - **Calm ambience**: a soft generated soundscape (Web Audio: slow pads, gentle bells, a faint breath of air), toggled with the equaliser button. Browsers allow sound only after a click, so the portal remembers the choice and starts on the first click.
 
+## Advisor invoices
+
+Advisors have an **Invoices** page to upload their monthly advisory invoice (PDF, JPG or PNG, with the month, and optionally the invoice number, amount and a note). One invoice per month; a returned one can be replaced. The admin reviews them under **Advisor invoices** (badge for new ones): **Approve**, **Mark paid** (date and payment reference) or **Return** with a note. The advisor gets an email at each step, and the admin gets one for each upload.
+
+## Observers
+
+Under **Members & IDs → Observers**, the admin creates observer logins (`VG-OBS-01`…, password generated and shown once). Observers see only the documents in the data room that are shared with everyone, view only and watermarked. They can **Upgrade to advisor** themselves at any time: the same login moves to the advisor portal with a temporary window and the onboarding agreements to sign (signing makes them permanent), and the admin gets an email.
+
 ## View-only access (directors, company secretary, staff)
 
 A view-only login sees, view only and watermarked with their ID: **Documents** (everything published in the data room, including documents shared with one member), **Signed agreements** (every agreement a member has signed, executed or awaiting VINC's countersignature) and **KYC documents** (members' KYC files with their review status), the last only for logins with **KYC** switched on: the Company Secretary by default, others when the admin turns it on in Settings. Nothing else: no member area, no admin area, no downloads. It is never counted, emailed or sent agreements as a member. Every document they open is recorded.

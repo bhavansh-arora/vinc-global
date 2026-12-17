@@ -16,7 +16,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  role TEXT NOT NULL CHECK (role IN ('admin','advisor','investor','viewer')),
+  role TEXT NOT NULL CHECK (role IN ('admin','advisor','investor','viewer','observer')),
   name TEXT,
   email TEXT,
   phone TEXT,
@@ -259,13 +259,14 @@ addColumn('users', 'investor_type', 'investor_type TEXT');
 addColumn('users', 'kyc_access', 'kyc_access INTEGER');
 db.exec("UPDATE users SET kyc_access = CASE WHEN lower(COALESCE(organisation, '')) LIKE 'company sec%' THEN 1 ELSE 0 END WHERE role = 'viewer' AND kyc_access IS NULL");
 
-// View-only accounts (e.g. the Company Secretary): older databases only allowed admin, advisor and investor.
-(function allowViewerRole() {
+// Older databases allowed fewer roles: view-only accounts (directors, company secretary) and observers were added
+// later. The users table is rebuilt once, keeping every row and every link to it.
+(function allowAllRoles() {
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
-  const OLD = "CHECK (role IN ('admin','advisor','investor'))";
-  if (!row || !row.sql.includes(OLD)) return;
+  const OLD = /CHECK \(role IN \('admin','advisor','investor'(,'viewer')?\)\)/;
+  if (!row || !OLD.test(row.sql)) return;
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name).join(', ');
-  const sql = row.sql.replace(OLD, "CHECK (role IN ('admin','advisor','investor','viewer'))").replace(/^CREATE TABLE (IF NOT EXISTS )?"?users"?/, 'CREATE TABLE users__new');
+  const sql = row.sql.replace(OLD, "CHECK (role IN ('admin','advisor','investor','viewer','observer'))").replace(/^CREATE TABLE (IF NOT EXISTS )?"?users"?/, 'CREATE TABLE users__new');
   db.exec('PRAGMA foreign_keys = OFF');
   db.exec('BEGIN');
   try {
@@ -274,9 +275,30 @@ db.exec("UPDATE users SET kyc_access = CASE WHEN lower(COALESCE(organisation, ''
     db.exec('DROP TABLE users');
     db.exec('ALTER TABLE users__new RENAME TO users');
     db.exec('COMMIT');
-    console.log('[db] upgraded table users for view-only accounts');
+    console.log('[db] upgraded table users for view-only accounts and observers');
   } catch (e) { db.exec('ROLLBACK'); throw e; } finally { db.exec('PRAGMA foreign_keys = ON'); }
 })();
+
+// Advisors' monthly advisory invoices.
+db.exec(`CREATE TABLE IF NOT EXISTS advisor_invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  invoice_no TEXT,
+  amount REAL,
+  note TEXT,
+  stored_name TEXT NOT NULL,
+  original_name TEXT,
+  mime TEXT,
+  size INTEGER,
+  status TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted','approved','paid','rejected')),
+  admin_note TEXT,
+  paid_on TEXT,
+  payment_ref TEXT,
+  uploaded_at INTEGER NOT NULL,
+  reviewed_at INTEGER
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_invoices_user ON advisor_invoices(user_id, month)');
 
 const DEFAULT_SETTINGS = {
   company_name: 'VINC',

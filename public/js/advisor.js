@@ -20,6 +20,7 @@
     news: ['News', 'Updates from the VINC team'],
     vault: ['Data room', 'Confidential company documents · view only'],
     kyc: ['KYC documents', 'Upload and track your verification'],
+    invoices: ['Invoices', 'Your monthly advisory invoices'],
     portfolio: ['My investment', 'Holdings, live share price and certificates'],
     account: ['Account', 'Your details and password'],
   };
@@ -39,7 +40,7 @@
     try { me = (await VG.loadMe()).user; } catch { me = null; }
     if (!me) return location.replace('/login');
     if (me.role === 'admin') return location.replace('/admin');
-    if (me.role === 'viewer') return location.replace('/cs');
+    if (me.role === 'viewer' || me.role === 'observer') return location.replace('/cs');
     playIntro = VG.takeIntroFlag();
     route(me);
   }
@@ -150,6 +151,9 @@
     $('#me-name').textContent = me.name || me.uid;
     $('#me-uid').textContent = me.uid;
 
+    // Monthly invoices are for advisors.
+    if (me.role === 'advisor') $('#nav-invoices').hidden = false; else delete VIEWS.invoices;
+
     // Mobile menu
     $('#menu-toggle').onclick = () => app.classList.add('nav-open');
     $('#side-scrim').onclick = () => app.classList.remove('nav-open');
@@ -198,6 +202,7 @@
     if (view === 'home') animateTimeline($('.view[data-view=home]'));
     if (view === 'portfolio') drawChart();
     if (view === 'agreements') VG.memberAgreements.render($('.view[data-view=agreements]'), sub, { onChanged: reloadAfterSigning });
+    if (view === 'invoices') renderInvoices();
     window.scrollTo({ top: 0 });
   }
 
@@ -394,6 +399,71 @@
   }
 
   // ---------------------------------------------------------------- KYC
+  // ---------------------------------------------------------------- monthly advisory invoices
+  const INV_STATUS = { submitted: ['With the VINC team', 'warn'], approved: ['Approved', 'teal'], paid: ['Paid', 'ok'], rejected: ['Please upload again', 'bad'] };
+  async function renderInvoices() {
+    const el = $('.view[data-view=invoices]');
+    let d;
+    try { d = await VG.api('/api/member/invoices'); } catch (e) { el.innerHTML = `<div class="card">${VG.esc(e.message)}</div>`; return; }
+    const prev = (() => { const [y, m] = d.this_month.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
+    const taken = new Set(d.invoices.filter((i) => i.status !== 'rejected').map((i) => i.month));
+    const suggest = !taken.has(prev) ? prev : d.this_month;
+    const paid = d.invoices.filter((i) => i.status === 'paid').reduce((a, i) => a + (i.amount || 0), 0);
+    const waiting = d.invoices.filter((i) => i.status === 'submitted' || i.status === 'approved').length;
+    $('#inv-badge').textContent = d.invoices.filter((i) => i.status === 'rejected' && !taken.has(i.month)).length || '';
+    el.innerHTML = `<div class="section-title"><div><h2>Monthly advisory invoices</h2><p>Upload your invoice for each month of advisory work. The VINC team reviews it, marks it paid, and you get an email at each step.</p></div></div>
+      <div class="grid inv-grid">
+        <form class="card" id="inv-form"><h3>Upload an invoice</h3>
+          <div class="form-row">
+            <label class="field"><span>For the month of</span><input class="input" type="month" name="month" value="${suggest}" max="${d.this_month}" min="2024-01" required></label>
+            <label class="field"><span>Invoice number <span class="hint">optional</span></span><input class="input" name="invoice_no" maxlength="40" placeholder="e.g. INV-2026-11"></label>
+          </div>
+          <div class="form-row">
+            <label class="field"><span>Amount (Rs.) <span class="hint">optional</span></span><input class="input mono" name="amount" inputmode="decimal" maxlength="15" placeholder="e.g. 25000"></label>
+            <label class="field"><span>Note for the team <span class="hint">optional</span></span><input class="input" name="note" maxlength="300"></label>
+          </div>
+          <label class="drop" id="inv-drop">${VG.icon.upload}<b>Drop the invoice here or tap to choose</b><span class="muted small">PDF, JPG or PNG · up to 25 MB</span><span class="file-name"></span>
+            <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>
+          <p class="form-error" id="inv-err"></p>
+          <button class="btn btn-primary" type="submit" style="margin-top:12px">${VG.icon.upload} Upload invoice</button>
+        </form>
+        <div class="card"><div class="card-head"><h3>Your invoices</h3>${paid ? `<span class="chip ok">Paid so far: Rs. ${paid.toLocaleString('en-IN')}</span>` : ''}</div>
+          ${waiting ? `<p class="muted small" style="margin-top:-6px">${waiting} invoice${waiting === 1 ? ' is' : 's are'} with the team.</p>` : ''}
+          ${d.invoices.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Month</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>
+            ${d.invoices.map((i) => `<tr><td><b>${VG.esc(i.month_label)}</b><div class="muted small">${i.invoice_no ? VG.esc(i.invoice_no) + ' · ' : ''}uploaded ${VG.date(i.uploaded_at)}</div>
+                ${i.status === 'rejected' && i.admin_note ? `<div class="small" style="color:var(--bad)">${VG.esc(i.admin_note)}</div>` : ''}
+                ${i.status === 'paid' ? `<div class="small" style="color:var(--ok)">Paid on ${VG.esc(i.paid_on || '')}${i.payment_ref ? ' · ref ' + VG.esc(i.payment_ref) : ''}</div>` : ''}</td>
+              <td class="num">${i.amount ? 'Rs. ' + Number(i.amount).toLocaleString('en-IN') : '—'}</td>
+              <td><span class="chip ${INV_STATUS[i.status][1]}"><span class="dot"></span>${INV_STATUS[i.status][0]}</span></td>
+              <td><div class="actions"><button class="btn btn-soft btn-xs" data-iv="${i.id}">View</button>${i.status === 'submitted' ? `<button class="btn btn-danger btn-xs" data-idel="${i.id}">Remove</button>` : ''}</div></td></tr>`).join('')}
+          </tbody></table></div>` : emptyHtml('receipt', 'No invoices yet. Upload your first one on the left.')}
+        </div>
+      </div>`;
+    const form = $('#inv-form', el), drop = $('#inv-drop', el), input = drop.querySelector('input'), fname = drop.querySelector('.file-name');
+    input.addEventListener('change', () => { fname.textContent = input.files[0] ? input.files[0].name : ''; });
+    ['dragover', 'dragenter'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); } });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#inv-err', el).textContent = '';
+      if (!input.files.length) { $('#inv-err', el).textContent = 'Choose the invoice file.'; return; }
+      const fd = new FormData(form);
+      await VG.busy(form.querySelector('[type=submit]'), async () => {
+        try { const r = await VG.api('/api/member/invoices', { method: 'POST', form: fd }); VG.toast(`Invoice for ${r.month_label} uploaded. The team has been told.`, 'ok'); renderInvoices(); }
+        catch (ex) { $('#inv-err', el).textContent = ex.message; }
+      });
+    });
+    el.querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', () => {
+      const i = d.invoices.find((x) => String(x.id) === b.dataset.iv);
+      VG.openStored(`Invoice · ${i.month_label}`, i.mime, `/api/files/invoice/${i.id}/raw`, i.original_name);
+    }));
+    el.querySelectorAll('[data-idel]').forEach((b) => b.addEventListener('click', async () => {
+      if (!(await VG.confirm('You can upload a corrected one afterwards.', { title: 'Remove this invoice?', ok: 'Remove', danger: true }))) return;
+      try { await VG.api(`/api/member/invoices/${b.dataset.idel}`, { method: 'DELETE' }); renderInvoices(); } catch (ex) { VG.toast(ex.message, 'bad'); }
+    }));
+  }
+
   async function renderKyc() {
     const el = $('.view[data-view=kyc]');
     let k;

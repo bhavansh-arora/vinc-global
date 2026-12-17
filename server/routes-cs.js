@@ -9,16 +9,38 @@ const A = require('./auth');
 const AG = require('./agreements');
 
 const r = express.Router();
-r.use(A.requireViewer);
+r.use(A.requireViewOnly);
+// Directors, the company secretary and staff only (observers see the documents page alone).
+const viewersOnly = (req, res, next) => (req.user.role === 'viewer' ? next() : res.status(403).json({ error: 'Not part of your access.' }));
 
-r.get('/documents', (_req, res) => {
+r.get('/documents', (req, res) => {
+  const observer = req.user.role === 'observer';
   res.json(db.prepare(`SELECT d.id, d.title, d.description, d.category, d.kind, d.original_name, d.size, d.url, d.created_at, d.link_frameable, d.link_reason,
                               u.name AS audience_name, u.uid AS audience_uid
-                       FROM documents d LEFT JOIN users u ON u.id = d.audience_user_id ORDER BY d.created_at DESC`).all());
+                       FROM documents d LEFT JOIN users u ON u.id = d.audience_user_id
+                       ${observer ? 'WHERE d.audience_user_id IS NULL' : ''} ORDER BY d.created_at DESC`).all());
+});
+
+// An observer becomes an advisor: the full advisor portal with a temporary window, and the onboarding agreements
+// to sign (which make them permanent, as for any advisor).
+r.post('/upgrade', (req, res) => {
+  const u = req.user;
+  if (u.role !== 'observer') return res.status(403).json({ error: 'Only observers can upgrade themselves.' });
+  if (!(req.body && req.body.confirm === true)) return res.status(400).json({ error: 'Please confirm the upgrade.' });
+  const now = Date.now();
+  db.prepare("UPDATE users SET role = 'advisor', investor_type = NULL, status = 'active', access_type = 'temporary', access_expires_at = ?, approved_at = ?, renewal_requested = 0 WHERE id = ?")
+    .run(now + A.tempHours() * 3600e3, now, u.id);
+  A.logAccess(u.id, 'upgraded_to_advisor', 'by themselves, from observer');
+  const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(u.id);
+  const created = AG.ensureRole(fresh, 'System');
+  const notify = require('./notify');
+  if (created.length) notify.agreementReady(fresh, AG.describe(created));
+  notify.adminObserverUpgraded(fresh);
+  res.json({ ok: true, user: A.publicUser(fresh), redirect: '/advisor' });
 });
 
 // Members' KYC documents, newest first, with who they belong to and where the review stands.
-r.get('/kyc', (req, res) => {
+r.get('/kyc', viewersOnly, (req, res) => {
   if (!A.canSeeKyc(req.user)) return res.status(403).json({ error: 'KYC documents are not part of your access.' });
   res.json(db.prepare(`SELECT k.id, k.doc_type, k.original_name, k.mime, k.size, k.status, k.remark, k.uploaded_at, k.reviewed_at,
                               u.name AS member_name, u.uid AS member_uid, u.role AS member_role, u.investor_type AS member_type
@@ -28,7 +50,7 @@ r.get('/kyc', (req, res) => {
 });
 
 // Signed means signed by the member (waiting for VINC) or by both parties (executed).
-r.get('/agreements', (_req, res) => {
+r.get('/agreements', viewersOnly, (_req, res) => {
   const rows = db.prepare(`SELECT a.*, u.name AS member_name, u.uid AS member_uid, u.role AS member_role, u.investor_type AS member_type
                            FROM agreements a JOIN users u ON u.id = a.user_id
                            WHERE a.status IN ('member_signed','executed') ORDER BY COALESCE(a.company_signed_at, a.member_signed_at) DESC`).all();
@@ -40,7 +62,7 @@ r.get('/agreements', (_req, res) => {
   })));
 });
 
-r.get('/agreements/:id/pdf', async (req, res) => {
+r.get('/agreements/:id/pdf', viewersOnly, async (req, res) => {
   const a = db.prepare('SELECT * FROM agreements WHERE id = ?').get(req.params.id);
   if (!a || !['member_signed', 'executed'].includes(a.status)) return res.status(404).json({ error: 'Not found.' });
   A.logAccess(req.user.id, 'viewed_agreement', `${AG.titleOf(a)} ${a.ref}`);

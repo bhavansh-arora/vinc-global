@@ -25,6 +25,7 @@ const GROUPS = {
   kyc: ['pdf', 'jpg', 'png'],
   certificate: ['pdf', 'jpg', 'png'],
   news: ['pdf', 'jpg', 'png', 'webp'],
+  invoice: ['pdf', 'jpg', 'png'],
 };
 
 function typeForExt(ext) {

@@ -23,12 +23,13 @@
     documents: ['Documents', 'Publish PDFs, Excel sheets and links · view only for members'],
     news: ['News', 'Publish updates to members or the public site'],
     kyc: ['KYC review', 'Verify member documents'],
+    invoices: ['Advisor invoices', 'Monthly advisory invoices: review, approve, mark paid'],
     investments: ['Investments', 'Record investments and issue share certificates'],
     prices: ['Share price', 'Publish the live and projected price'],
     chats: ['Questions & answers', 'Answer “Ask the Founder” questions as the founder'],
     settings: ['Settings', 'Portal settings and your password'],
   };
-  const LOG_LABELS = { login: 'Logged in', signup: 'Signed up', approved_temporary: 'Temporary access approved', approved_permanent: 'Permanent access approved', renewal_requested: 'Asked for access again', kyc_uploaded: 'Uploaded KYC', kyc_verified: 'KYC verified', kyc_rejected: 'KYC rejected', kyc_submitted: 'KYC reopened', viewed_document: 'Viewed', viewed_agreement: 'Viewed agreement', viewed_kyc: 'Viewed KYC', downloaded_certificate: 'Downloaded certificate', investment_recorded: 'Investment recorded', certificate_issued: 'Certificate issued', password_changed: 'Password changed', id_generated: 'ID generated', rejected: 'Sign-up rejected', revoked: 'Access revoked', reset: 'ID reset' };
+  const LOG_LABELS = { login: 'Logged in', signup: 'Signed up', approved_temporary: 'Temporary access approved', approved_permanent: 'Permanent access approved', renewal_requested: 'Asked for access again', kyc_uploaded: 'Uploaded KYC', kyc_verified: 'KYC verified', kyc_rejected: 'KYC rejected', kyc_submitted: 'KYC reopened', viewed_document: 'Viewed', viewed_agreement: 'Viewed agreement', viewed_kyc: 'Viewed KYC', invoice_uploaded: 'Uploaded an invoice', invoice_approved: 'Invoice approved', invoice_paid: 'Invoice paid', invoice_rejected: 'Invoice returned', upgraded_to_advisor: 'Upgraded from observer to advisor', downloaded_certificate: 'Downloaded certificate', investment_recorded: 'Investment recorded', certificate_issued: 'Certificate issued', password_changed: 'Password changed', id_generated: 'ID generated', rejected: 'Sign-up rejected', revoked: 'Access revoked', reset: 'ID reset' };
 
   let users = [];
   let stats = null;
@@ -40,7 +41,7 @@
     let me;
     try { me = (await VG.loadMe()).user; } catch { me = null; }
     if (!me) return location.replace('/login');
-    if (me.role !== 'admin') return location.replace(me.role === 'viewer' ? '/cs' : '/advisor');
+    if (me.role !== 'admin') return location.replace(me.role === 'viewer' || me.role === 'observer' ? '/cs' : '/advisor');
     $$('[data-ic]').forEach((el) => { el.outerHTML = VG.icon[el.dataset.ic] || ''; });
     $('#app').hidden = false;
     $('#menu-toggle').onclick = () => $('#app').classList.add('nav-open');
@@ -73,9 +74,9 @@
     }
     VG.riseIn($('.view:not([hidden])'));
     setInterval(async () => {
-      const before = stats ? stats.pending + stats.unread + stats.kyc_pending + stats.requests + stats.agreements_to_sign : 0;
+      const before = stats ? stats.pending + stats.unread + stats.kyc_pending + stats.requests + stats.agreements_to_sign + (stats.invoices_pending || 0) : 0;
       await loadStats();
-      const after = stats.pending + stats.unread + stats.kyc_pending + stats.requests + stats.agreements_to_sign;
+      const after = stats.pending + stats.unread + stats.kyc_pending + stats.requests + stats.agreements_to_sign + (stats.invoices_pending || 0);
       if (after > before) {
         VG.toast('Something new needs your attention.', 'ok');
         if (current === 'overview') renderOverview();
@@ -95,7 +96,7 @@
   const RENDER = {
     overview: renderOverview, approvals: renderApprovals, requests: renderRequests,
     agreements: () => VG.adminAgreements.render(viewEl('agreements'), { refreshStats: loadStats }), members: renderMembers, documents: renderDocuments,
-    news: renderNews, kyc: renderKyc, investments: renderInvestments, prices: renderPrices, chats: renderChats, settings: renderSettings,
+    news: renderNews, kyc: renderKyc, invoices: renderInvoices, investments: renderInvestments, prices: renderPrices, chats: renderChats, settings: renderSettings,
   };
 
   function show() {
@@ -302,7 +303,9 @@
             <select class="input" id="m-type" style="min-height:38px;width:auto" aria-label="Member type"><option value="">All types</option><option value="advisor">Advisors</option><option value="investor">Investors</option><option value="steam_ie">STEAM-IE shareholders</option></select>
             <select class="input" id="m-filter" style="min-height:38px;width:auto"><option value="">Everyone</option><option value="pending">Awaiting approval</option><option value="active">Active</option><option value="expired">Window ended</option><option value="invited">Not signed up</option><option value="revoked">Revoked / rejected</option></select></div></div>
         <div class="table-wrap"><table class="t"><thead><tr><th>Member</th><th>ID</th><th>Status</th><th>KYC</th><th class="num">Invested</th><th></th></tr></thead><tbody id="m-body"></tbody></table></div>
-      </div>`;
+      </div>
+      <div class="card" id="obs-card"><div class="viewer-loading" style="min-height:100px"><div class="spinner"></div></div></div>`;
+    paintObservers();
     let role = 'advisor';
     const uidInput = $('#gen-form [name=uid]');
     VG.seg($('#gen-role'), (v) => {
@@ -369,6 +372,141 @@
         <td><div class="actions"><button class="btn btn-soft btn-xs" data-open="${u.id}">Manage</button></div></td></tr>`).join('')
       || `<tr><td colspan="6">${empty('users', users.length ? 'No one matches that search.' : 'No members yet. Generate the first ID above.')}</td></tr>`;
     $$('[data-open]').forEach((b) => b.addEventListener('click', () => openMember(Number(b.dataset.open))));
+  }
+
+  // ---------------------------------------------------------------- observers
+  // People who can see the data room only, and can upgrade themselves to advisors whenever they choose.
+  async function paintObservers() {
+    const box = $('#obs-card');
+    if (!box) return;
+    let d;
+    try { d = await VG.api('/api/admin/observers'); } catch (e) { box.innerHTML = VG.esc(e.message); return; }
+    const list = d.observers;
+    box.innerHTML = `<div class="card-head"><h3>Observers <span class="muted small" style="font-family:var(--body)">${list.length}</span></h3><button class="btn btn-primary btn-sm" type="button" id="obs-new">${VG.icon.plus} Add an observer</button></div>
+      <p class="muted small" style="margin-top:-6px">Observers see the documents in the data room that are shared with everyone, view only and watermarked, and nothing else. When they are ready, they can upgrade themselves to advisor: they then get the advisor portal with a ${VG.esc(String(settings.temp_access_hours || 72))}-hour window and their onboarding agreements to sign, and you get an email.</p>
+      <form id="obs-form" class="vw-form" hidden>
+        <div class="form-row">
+          <label class="field"><span>Name</span><input class="input" name="name" required maxlength="120"></label>
+          <label class="field"><span>Email <span class="hint">optional</span></span><input class="input" type="email" name="email" maxlength="160"></label>
+        </div>
+        <div class="form-row">
+          <label class="field"><span>Organisation <span class="hint">optional</span></span><input class="input" name="organisation" maxlength="160"></label>
+          <label class="field"><span>VINC ID <span class="hint">leave empty for VG-OBS-01, 02…</span></span><input class="input mono" name="uid" placeholder="VG-OBS-01" maxlength="40"></label>
+        </div>
+        <p class="muted small">A strong password is generated and shown to you once. Share it privately.</p>
+        <p class="form-error" id="obs-err"></p>
+        <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Create observer login</button><button class="btn btn-soft btn-sm" type="button" id="obs-cancel">Cancel</button></div>
+      </form>
+      <div id="obs-secret"></div>
+      ${list.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>VINC ID</th><th>Status</th><th>Last login</th><th class="num">Opened</th><th></th></tr></thead><tbody>
+        ${list.map((o) => `<tr><td><b>${VG.esc(o.name || '—')}</b>${o.email ? `<div class="muted small">${VG.esc(o.email)}</div>` : ''}</td>
+          <td class="mono small">${VG.esc(o.uid)}</td>
+          <td>${o.state === 'active' ? '<span class="chip ok"><span class="dot"></span>Active</span>' : '<span class="chip bad"><span class="dot"></span>Revoked</span>'}</td>
+          <td class="small">${o.last_login_at ? VG.ago(o.last_login_at) : '—'}</td>
+          <td class="num">${o.views}</td>
+          <td><div class="actions"><button class="btn btn-soft btn-xs" data-obs-pwd="${o.id}">New password</button>
+            ${o.state === 'active' ? `<button class="btn btn-danger btn-xs" data-obs-revoke="${o.id}">Revoke</button>` : `<button class="btn btn-soft btn-xs" data-obs-restore="${o.id}">Restore</button><button class="btn btn-danger btn-xs" data-obs-del="${o.id}">Delete</button>`}</div></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted small" style="margin:0">No observers yet.</p>'}
+      ${d.upgraded.length ? `<p class="label" style="margin:16px 0 6px">Upgraded to advisor</p><ul class="log">${d.upgraded.map((x) => `<li><b>${VG.esc(x.name || x.uid)}</b> · ${VG.esc(x.uid)}<time>${VG.dateTime(x.at)}</time></li>`).join('')}</ul>` : ''}`;
+    const form = $('#obs-form', box);
+    $('#obs-new', box).addEventListener('click', () => { form.hidden = false; form.name.focus(); });
+    $('#obs-cancel', box).addEventListener('click', () => { form.hidden = true; form.reset(); });
+    const showSecret = (o, title) => {
+      $('#obs-secret', box).innerHTML = `<div class="id-card vw-secret"><p class="label">${VG.esc(title)}</p>
+        <div class="vw-cred"><span>VINC ID</span><b class="mono">${VG.esc(o.uid)}</b><span>Password</span><b class="mono">${VG.esc(o.password)}</b></div>
+        <p style="margin:6px 0 14px;font-size:.9rem;opacity:.85">This password is shown only now. Share it privately; they log in at ${VG.esc(location.origin)}/login.</p>
+        <div class="btn-row"><button class="btn btn-amber btn-sm" type="button" data-copy-cred>${VG.icon.copy} Copy login details</button><button class="btn btn-sm" type="button" data-done style="background:color-mix(in srgb,var(--on-band) 14%,transparent);color:var(--on-band)">Done</button></div></div>`;
+      $('[data-copy-cred]', box).addEventListener('click', async () => {
+        const text = `VINC Global (observer)\nLog in: ${location.origin}/login\nVINC ID: ${o.uid}\nPassword: ${o.password}`;
+        try { await navigator.clipboard.writeText(text); VG.toast('Copied.', 'ok'); } catch { VG.confirm(text, { title: 'Copy this', ok: 'Done' }); }
+      });
+      $('[data-done]', box).addEventListener('click', () => { $('#obs-secret', box).innerHTML = ''; });
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#obs-err', box).textContent = '';
+      await VG.busy(form.querySelector('[type=submit]'), async () => {
+        try { const o = await VG.api('/api/admin/observers', { body: Object.fromEntries(new FormData(form)) }); await paintObservers(); showSecret(o, `Observer login for ${o.name}`); }
+        catch (ex) { $('#obs-err', box).textContent = ex.message; }
+      });
+    });
+    $$('[data-obs-pwd]', box).forEach((b) => b.addEventListener('click', async () => {
+      if (!(await VG.confirm('Their current password stops working and they are logged out.', { title: 'Give them a new password?', ok: 'New password' }))) return;
+      try { const o = await VG.api(`/api/admin/observers/${b.dataset.obsPwd}/password`, { method: 'POST' }); await paintObservers(); showSecret(o, `New password for ${o.name}`); } catch (e) { fail(e); }
+    }));
+    $$('[data-obs-revoke]', box).forEach((b) => b.addEventListener('click', async () => {
+      if (!(await VG.confirm('They are logged out and can no longer see anything.', { title: 'Revoke this observer?', ok: 'Revoke', danger: true }))) return;
+      try { await VG.api(`/api/admin/observers/${b.dataset.obsRevoke}/revoke`, { method: 'POST' }); paintObservers(); } catch (e) { fail(e); }
+    }));
+    $$('[data-obs-restore]', box).forEach((b) => b.addEventListener('click', async () => {
+      try { await VG.api(`/api/admin/observers/${b.dataset.obsRestore}/restore`, { method: 'POST' }); paintObservers(); } catch (e) { fail(e); }
+    }));
+    $$('[data-obs-del]', box).forEach((b) => b.addEventListener('click', async () => {
+      if (!(await VG.confirm('The login and its activity record are removed.', { title: 'Delete this observer?', ok: 'Delete', danger: true }))) return;
+      try { await VG.api(`/api/admin/observers/${b.dataset.obsDel}`, { method: 'DELETE' }); paintObservers(); } catch (e) { fail(e); }
+    }));
+  }
+
+  // ================================================================ advisor invoices
+  const INV_STATUS = { submitted: ['To review', 'warn'], approved: ['Approved', 'teal'], paid: ['Paid', 'ok'], rejected: ['Returned', 'bad'] };
+  async function renderInvoices() {
+    const el = viewEl('invoices');
+    el.innerHTML = '<div class="viewer-loading"><div class="spinner"></div></div>';
+    let list;
+    try { list = await VG.api('/api/admin/invoices'); } catch (e) { return fail(e); }
+    const months = [...new Set(list.map((i) => i.month))];
+    el.innerHTML = `<div class="section-title"><div><h2>Advisor invoices</h2><p>Monthly advisory invoices uploaded by advisors. Approve them, mark them paid with the date and reference, or return one with a note. The advisor gets an email each time.</p></div></div>
+      <div class="card">
+        <div class="card-head"><div class="filters" id="inv-f"><button class="filter" aria-pressed="true" data-f="submitted">To review <span class="muted">${list.filter((i) => i.status === 'submitted').length}</span></button><button class="filter" aria-pressed="false" data-f="approved">Approved</button><button class="filter" aria-pressed="false" data-f="paid">Paid</button><button class="filter" aria-pressed="false" data-f="rejected">Returned</button><button class="filter" aria-pressed="false" data-f="">All</button></div>
+          <select class="input" id="inv-m" style="min-height:38px;width:auto"><option value="">All months</option>${months.map((m) => `<option value="${m}">${VG.esc(list.find((i) => i.month === m).month_label)}</option>`).join('')}</select></div>
+        <div id="inv-table"></div></div>`;
+    let f = 'submitted';
+    const paint = () => {
+      const m = $('#inv-m').value;
+      const rows = list.filter((i) => (!f || i.status === f) && (!m || i.month === m));
+      const total = rows.reduce((a, i) => a + (i.amount || 0), 0);
+      $('#inv-table').innerHTML = rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Advisor</th><th>Month</th><th class="num">Amount</th><th>Status</th><th>Uploaded</th><th></th></tr></thead><tbody>
+        ${rows.map((i) => `<tr><td><b>${VG.esc(i.name || '—')}</b><div class="muted small mono">${VG.esc(i.uid)}</div></td>
+          <td>${VG.esc(i.month_label)}${i.invoice_no ? `<div class="muted small">${VG.esc(i.invoice_no)}</div>` : ''}${i.note ? `<div class="muted small">“${VG.esc(i.note)}”</div>` : ''}</td>
+          <td class="num">${i.amount ? 'Rs. ' + Number(i.amount).toLocaleString('en-IN') : '—'}</td>
+          <td><span class="chip ${INV_STATUS[i.status][1]}"><span class="dot"></span>${INV_STATUS[i.status][0]}</span>${i.status === 'paid' ? `<div class="muted small">${VG.esc(i.paid_on || '')}${i.payment_ref ? ' · ' + VG.esc(i.payment_ref) : ''}</div>` : ''}${i.status === 'rejected' && i.admin_note ? `<div class="muted small">${VG.esc(i.admin_note)}</div>` : ''}</td>
+          <td class="small">${VG.date(i.uploaded_at)}</td>
+          <td><div class="actions"><button class="btn btn-soft btn-xs" data-iv="${i.id}">View</button>
+            ${i.status === 'submitted' ? `<button class="btn btn-teal btn-xs" data-ia="${i.id}">Approve</button>` : ''}
+            ${i.status === 'submitted' || i.status === 'approved' ? `<button class="btn btn-amber btn-xs" data-ip="${i.id}">Mark paid</button><button class="btn btn-danger btn-xs" data-ir="${i.id}">Return</button>` : ''}</div></td></tr>`).join('')}
+        </tbody></table></div>
+        <p class="small" style="margin:10px 0 0;text-align:right"><b>${rows.length}</b> invoice${rows.length === 1 ? '' : 's'}${total ? ` · Rs. ${total.toLocaleString('en-IN')}` : ''}</p>`
+        : empty('receipt', list.length ? 'Nothing here.' : 'No invoices yet. Advisors upload them from their Invoices page.');
+      const review = async (id, body, msg) => { try { await VG.api(`/api/admin/invoices/${id}/review`, { body }); VG.toast(msg, 'ok'); await loadStats(); renderInvoices(); } catch (e) { fail(e); } };
+      $$('[data-iv]', el).forEach((b) => b.addEventListener('click', () => { const i = list.find((x) => String(x.id) === b.dataset.iv); VG.openStored(`Invoice · ${i.name || i.uid} · ${i.month_label}`, i.mime, `/api/files/invoice/${i.id}/raw`, i.original_name); }));
+      $$('[data-ia]', el).forEach((b) => b.addEventListener('click', () => review(b.dataset.ia, { status: 'approved' }, 'Approved. The advisor has been told.')));
+      $$('[data-ip]', el).forEach((b) => b.addEventListener('click', () => {
+        const i = list.find((x) => String(x.id) === b.dataset.ip);
+        const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+        const dlg = document.createElement('dialog');
+        dlg.className = 'dlg';
+        dlg.innerHTML = `<form method="dialog"><div class="dlg-body"><h3>Mark as paid</h3>
+            <p class="muted">${VG.esc(i.name || i.uid)} · ${VG.esc(i.month_label)}${i.amount ? ' · Rs. ' + Number(i.amount).toLocaleString('en-IN') : ''}. The advisor gets an email.</p>
+            <label class="field"><span>Paid on</span><input class="input" type="date" name="paid_on" value="${today}" max="${today}" required></label>
+            <label class="field"><span>Payment reference <span class="hint">UTR, cheque no., optional</span></span><input class="input mono" name="payment_ref" maxlength="60"></label></div>
+          <div class="dlg-foot"><button class="btn btn-soft" value="cancel" type="submit">Cancel</button><button class="btn btn-amber" value="ok" type="submit">Mark paid</button></div></form>`;
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        dlg.addEventListener('close', () => {
+          const f2 = new FormData(dlg.querySelector('form'));
+          if (dlg.returnValue === 'ok') review(i.id, { status: 'paid', paid_on: f2.get('paid_on'), payment_ref: f2.get('payment_ref') }, 'Marked paid. The advisor has been told.');
+          dlg.remove();
+        });
+      }));
+      $$('[data-ir]', el).forEach((b) => b.addEventListener('click', async () => {
+        const note = await VG.confirm('The advisor is asked to upload a corrected invoice for that month.', { title: 'Return this invoice?', ok: 'Return', danger: true, input: { label: 'What needs fixing (shown to the advisor)', value: '' } });
+        if (note === false) return;
+        review(b.dataset.ir, { status: 'rejected', note }, 'Returned. The advisor has been asked for a corrected invoice.');
+      }));
+    };
+    $$('#inv-f [data-f]', el).forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; $$('#inv-f [data-f]', el).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint(); }));
+    $('#inv-m').addEventListener('change', paint);
+    paint();
   }
 
   // ---------------------------------------------------------------- member drawer

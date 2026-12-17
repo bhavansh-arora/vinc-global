@@ -25,20 +25,27 @@
   document.addEventListener('DOMContentLoaded', async () => {
     try { me = (await VG.loadMe()).user; } catch { me = null; }
     if (!me) return location.replace('/login');
-    if (me.role !== 'viewer') return location.replace(me.role === 'admin' ? '/admin' : '/advisor');
+    if (me.role !== 'viewer' && me.role !== 'observer') return location.replace(me.role === 'admin' ? '/admin' : '/advisor');
+    const observer = me.role === 'observer';
+    if (observer) {
+      // Observers: the documents, and the way to become an advisor.
+      ['agreements', 'signed', 'kyc'].forEach((v) => { const a = $(`.side nav a[data-view=${v}]`); if (a) a.remove(); delete VIEWS[v]; });
+      VIEWS.documents[1] = 'Documents shared with everyone · view only';
+    }
     $$('[data-ic]').forEach((el) => { el.outerHTML = (VG.icon[el.dataset.ic] || '').replace('<svg', el.closest('.chip') ? '<svg width="14" height="14" style="vertical-align:-2px"' : '<svg'); });
     $('#me-name').textContent = me.name || me.uid;
-    $('#me-role').textContent = `${me.uid} · view only`;
+    $('#me-role').textContent = `${me.uid} · ${me.role === 'observer' ? 'observer' : 'view only'}`;
     $('#me-avatar').textContent = VG.initials(me.name || 'CS');
     $('#app').hidden = false;
     $('#menu-toggle').onclick = () => $('#app').classList.add('nav-open');
     $('#side-scrim').onclick = () => $('#app').classList.remove('nav-open');
+    if (me.role === 'observer') { me.kyc_access = false; }
     if (!me.kyc_access) { const tab = $('.side nav a[data-view=kyc]'); if (tab) tab.remove(); delete VIEWS.kyc; }
-    [docs, signed, kyc] = await Promise.all([VG.api('/api/cs/documents').catch(() => []), VG.api('/api/cs/agreements').catch(() => []), me.kyc_access ? VG.api('/api/cs/kyc').catch(() => []) : []]);
+    [docs, signed, kyc] = await Promise.all([VG.api('/api/cs/documents').catch(() => []), me.role === 'observer' ? [] : VG.api('/api/cs/agreements').catch(() => []), me.kyc_access ? VG.api('/api/cs/kyc').catch(() => []) : []]);
     if ($('[data-count=kyc]')) $('[data-count=kyc]').textContent = kyc.length || '';
     $('[data-count=documents]').textContent = docs.length || '';
-    $('[data-count=signed]').textContent = signed.length || '';
-    countToSign();
+    if ($('[data-count=signed]')) $('[data-count=signed]').textContent = signed.length || '';
+    if (me.role !== 'observer') countToSign();
     window.addEventListener('hashchange', show);
     show();
   });
@@ -68,10 +75,31 @@
   const empty = (icon, text) => `<div class="empty">${VG.icon[icon] || VG.icon.inbox}<p>${VG.esc(text)}</p></div>`;
 
   // ---------------------------------------------------------------- documents
+  // Observers: become an advisor (the full advisor portal, a temporary window and the onboarding agreements).
+  function upgradeCard() {
+    if (me.role !== 'observer') return '';
+    const hours = (VG.settings && VG.settings.temp_access_hours) || 72;
+    return `<div class="card upgrade-card"><span class="agr-ic">${VG.icon.spark}</span>
+      <div style="flex:1;min-width:220px"><p class="label" style="margin:0 0 2px">Ready to join?</p><h3 style="margin:0 0 4px">Become a VINC advisor</h3>
+        <p class="muted small" style="margin:0">Get the full advisor portal: news, KYC, Ask the Founder and your onboarding agreements. You start with a ${hours}-hour window; signing the Advisory Agreement and an investment agreement makes your access permanent.</p></div>
+      <button class="btn btn-amber" type="button" data-upgrade>${VG.icon.arrow} Upgrade to advisor</button></div>`;
+  }
+  async function upgrade() {
+    const ok = await VG.confirm('Your login stays the same. You move to the advisor portal, the VINC team is told, and your onboarding agreements are ready to sign.', { title: 'Upgrade to advisor?', ok: 'Upgrade now' });
+    if (!ok) return;
+    try {
+      const r = await VG.api('/api/cs/upgrade', { body: { confirm: true } });
+      try { sessionStorage.setItem('vg:intro', '1'); } catch { /* ignore */ }
+      VG.toast('You are now an advisor. Opening your portal…', 'ok');
+      setTimeout(() => location.assign(r.redirect || '/advisor'), 700);
+    } catch (e) { VG.toast(e.message, 'bad'); }
+  }
+  const bindUpgrade = (el) => el.querySelectorAll('[data-upgrade]').forEach((b) => b.addEventListener('click', upgrade));
+
   function renderDocs() {
     const el = $('.view[data-view=documents]');
     const cats = [...new Set(docs.map((d) => d.category))];
-    el.innerHTML = `<div class="section-title"><div><h2>Data room documents</h2><p>Every document the VINC team has published, including those shared with one member only. Each opens here, view only and watermarked with your ID.</p></div></div>
+    el.innerHTML = `${upgradeCard()}<div class="section-title"><div><h2>Data room documents</h2><p>${me.role === 'observer' ? 'Documents the VINC team shares with everyone.' : 'Every document the VINC team has published, including those shared with one member only.'} Each opens here, view only and watermarked with your ID.</p></div></div>
       ${docs.length ? `<div class="cs-bar"><input class="input" id="doc-q" type="search" placeholder="Search titles and descriptions" style="min-height:40px">
         <div class="filters" id="doc-filters"><button class="filter" type="button" aria-pressed="true" data-cat="">All <span class="muted">${docs.length}</span></button>
         ${cats.map((c) => `<button class="filter" type="button" aria-pressed="false" data-cat="${c}">${VG.esc(CATS[c] || c)}</button>`).join('')}</div></div>` : ''}
@@ -89,6 +117,7 @@
     };
     $$('[data-cat]', el).forEach((b) => b.addEventListener('click', () => { cat = b.dataset.cat; $$('[data-cat]', el).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paint(); }));
     if ($('#doc-q')) $('#doc-q').addEventListener('input', paint);
+    bindUpgrade(el);
     paint();
   }
 
@@ -160,8 +189,8 @@
         <div class="table-wrap"><table class="t"><tbody>
           <tr><th>Name</th><td>${VG.esc(me.name || '—')}</td></tr>
           <tr><th>VINC ID</th><td class="mono">${VG.esc(me.uid)}</td></tr>
-          <tr><th>Designation</th><td>${VG.esc(me.organisation || '—')}</td></tr>
-          <tr><th>Access</th><td>View only: documents, signed agreements${me.kyc_access ? ' and members’ KYC documents' : ''}; you sign the agreements VINC sends you</td></tr></tbody></table></div>
+          ${me.role === 'observer' ? '<tr><th>Role</th><td>Observer</td></tr>' : `<tr><th>Designation</th><td>${VG.esc(me.organisation || '—')}</td></tr>`}
+          <tr><th>Access</th><td>${me.role === 'observer' ? 'View only: documents shared with everyone' : `View only: documents, signed agreements${me.kyc_access ? ' and members’ KYC documents' : ''}; you sign the agreements VINC sends you`}</td></tr></tbody></table></div>
         <p class="muted small" style="margin:12px 0 0">You can read everything here but cannot change, download or send anything. Each document you open is recorded.</p></div>
       <form class="card" id="pwd-form"><h3>Change password</h3>
         <label class="field"><span>Current password</span><div class="pwd-wrap"><input class="input" type="password" name="current" autocomplete="current-password" required><button type="button"></button></div></label>
@@ -169,6 +198,7 @@
         <label class="field"><span>Confirm new password</span><div class="pwd-wrap"><input class="input" type="password" name="confirm" autocomplete="new-password" required><button type="button"></button></div></label>
         <p class="form-error" id="pwd-err"></p>
         <button class="btn btn-primary" type="submit">Change password</button></form></div>`;
+    if (me.role === 'observer') { el.insertAdjacentHTML('afterbegin', upgradeCard()); bindUpgrade(el); }
     VG.bindPasswords(el);
     $('#pwd-form').addEventListener('submit', async (e) => {
       e.preventDefault();

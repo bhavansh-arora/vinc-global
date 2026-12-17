@@ -65,6 +65,8 @@ r.get('/stats', (_req, res) => {
     active_temp: one("SELECT COUNT(*) AS n FROM users WHERE status = 'active' AND access_type = 'temporary' AND access_expires_at > ?", now),
     active_perm: one("SELECT COUNT(*) AS n FROM users WHERE status = 'active' AND access_type = 'permanent' AND role IN ('advisor','investor')"),
     kyc_pending: one("SELECT COUNT(*) AS n FROM kyc_docs WHERE status = 'submitted'"),
+    invoices_pending: one("SELECT COUNT(*) AS n FROM advisor_invoices WHERE status = 'submitted'"),
+    observers: one("SELECT COUNT(*) AS n FROM users WHERE role = 'observer'"),
     requests: one("SELECT COUNT(*) AS n FROM id_requests WHERE status = 'new'"),
     agreements_to_sign: one("SELECT COUNT(*) AS n FROM agreements WHERE status = 'member_signed'"),
     unread: one("SELECT COUNT(*) AS n FROM messages WHERE sender = 'advisor' AND read_at IS NULL"),
@@ -201,6 +203,7 @@ r.delete('/users/:id', (req, res) => {
     ...db.prepare('SELECT stored_name FROM documents WHERE audience_user_id = ? AND stored_name IS NOT NULL').all(u.id),
     ...db.prepare('SELECT member_sig AS stored_name FROM agreements WHERE user_id = ? AND member_sig IS NOT NULL').all(u.id),
     ...db.prepare('SELECT executed_name AS stored_name FROM agreements WHERE user_id = ? AND executed_name IS NOT NULL').all(u.id),
+    ...db.prepare('SELECT stored_name FROM advisor_invoices WHERE user_id = ?').all(u.id),
   ];
   db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
   files.forEach((f) => up.removeStored(f.stored_name));
@@ -287,6 +290,90 @@ r.get('/viewers/:id/log', (req, res) => {
 
 r.delete('/viewers/:id', (req, res) => {
   const u = viewerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
+  db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  res.json({ ok: true });
+});
+
+// ---------- advisors' monthly invoices ----------
+r.get('/invoices', (_req, res) => {
+  const { monthLabel } = require('./routes-member');
+  const rows = db.prepare(`SELECT i.id, i.month, i.invoice_no, i.amount, i.note, i.original_name, i.mime, i.size, i.status, i.admin_note, i.paid_on, i.payment_ref, i.uploaded_at, i.reviewed_at,
+                                  u.id AS user_id, u.name, u.uid, u.email
+                           FROM advisor_invoices i JOIN users u ON u.id = i.user_id ORDER BY (i.status = 'submitted') DESC, i.month DESC, i.uploaded_at DESC`).all();
+  res.json(rows.map((r2) => ({ ...r2, month_label: monthLabel(r2.month) })));
+});
+
+r.post('/invoices/:id/review', (req, res) => {
+  const inv = db.prepare('SELECT * FROM advisor_invoices WHERE id = ?').get(req.params.id);
+  if (!inv) return res.status(404).json({ error: 'Not found.' });
+  const b = req.body || {};
+  const status = ['submitted', 'approved', 'paid', 'rejected'].includes(b.status) ? b.status : null;
+  if (!status) return res.status(400).json({ error: 'Choose what to do with this invoice.' });
+  const note = str(b.note, 300) || null;
+  if (status === 'rejected' && !note) return res.status(400).json({ error: 'Say why the invoice is not accepted, so the advisor can fix it.' });
+  let paidOn = null, ref = null;
+  if (status === 'paid') {
+    paidOn = str(b.paid_on, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return res.status(400).json({ error: 'Enter the payment date.' });
+    ref = str(b.payment_ref, 60) || null;
+  }
+  db.prepare('UPDATE advisor_invoices SET status = ?, admin_note = ?, paid_on = ?, payment_ref = ?, reviewed_at = ? WHERE id = ?')
+    .run(status, note, paidOn, ref, Date.now(), inv.id);
+  const fresh = db.prepare('SELECT * FROM advisor_invoices WHERE id = ?').get(inv.id);
+  const { monthLabel } = require('./routes-member');
+  A.logAccess(inv.user_id, `invoice_${status}`, monthLabel(inv.month));
+  if (status !== 'submitted') notify.invoiceReviewed(userRow(inv.user_id), { ...fresh, month_label: monthLabel(fresh.month) });
+  res.json({ ...fresh, month_label: monthLabel(fresh.month) });
+});
+
+// ---------- observers: see the data room only, and can upgrade themselves to advisors ----------
+const observerRow = (id) => { const u = userRow(Number(id)); return u && u.role === 'observer' ? u : null; };
+const observerOut = (u) => ({ id: u.id, uid: u.uid, name: u.name, email: u.email, status: u.status, state: A.accessState(u), created_at: u.created_at, last_login_at: u.last_login_at,
+  views: db.prepare("SELECT COUNT(*) AS n FROM access_log WHERE user_id = ? AND action = 'viewed_document'").get(u.id).n });
+r.get('/observers', (_req, res) => {
+  const upgraded = db.prepare(`SELECT u.id, u.uid, u.name, l.at FROM access_log l JOIN users u ON u.id = l.user_id
+                               WHERE l.action = 'upgraded_to_advisor' ORDER BY l.at DESC LIMIT 20`).all();
+  res.json({ observers: db.prepare("SELECT * FROM users WHERE role = 'observer' ORDER BY created_at DESC").all().map(observerOut), upgraded });
+});
+r.post('/observers', (req, res) => {
+  const b = req.body || {};
+  const name = str(b.name, 120);
+  if (!name) return res.status(400).json({ error: 'Enter the person’s name.' });
+  let uid = str(b.uid, 40).toUpperCase();
+  if (uid) {
+    if (!/^[A-Z0-9][A-Z0-9-]{3,39}$/.test(uid)) return res.status(400).json({ error: 'IDs use letters, numbers and dashes (4–40 characters).' });
+    if (uid === 'ADMIN' || db.prepare('SELECT 1 FROM users WHERE uid = ?').get(uid)) return res.status(409).json({ error: 'That ID is already taken.' });
+  } else {
+    for (let n = 1; ; n++) { uid = `VG-OBS-${String(n).padStart(2, '0')}`; if (!db.prepare('SELECT 1 FROM users WHERE uid = ?').get(uid)) break; }
+  }
+  const email = str(b.email, 160) || null;
+  if (email && db.prepare('SELECT 1 FROM users WHERE lower(email) = lower(?)').get(email)) return res.status(409).json({ error: 'Someone on the portal already uses that email.' });
+  const password = newPassword();
+  const now = Date.now();
+  const id = db.prepare("INSERT INTO users (uid, role, name, email, phone, organisation, password_hash, status, access_type, approved_at, signup_at, created_at) VALUES (?, 'observer', ?, ?, ?, ?, ?, 'active', 'permanent', ?, ?, ?)")
+    .run(uid, name, email, str(b.phone, 40) || null, str(b.organisation, 160) || null, bcrypt.hashSync(password, 10), now, now, now).lastInsertRowid;
+  A.logAccess(id, 'id_generated', 'observer');
+  res.json({ ...observerOut(userRow(id)), password });
+});
+r.post('/observers/:id/password', (req, res) => {
+  const u = observerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
+  const password = newPassword();
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  A.logAccess(u.id, 'password_changed', 'reset by admin');
+  res.json({ ...observerOut(userRow(u.id)), password });
+});
+r.post('/observers/:id/revoke', (req, res) => setObserverAccess(req, res, true));
+r.post('/observers/:id/restore', (req, res) => setObserverAccess(req, res, false));
+function setObserverAccess(req, res, revoke) {
+  const u = observerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
+  db.prepare('UPDATE users SET status = ? WHERE id = ?').run(revoke ? 'revoked' : 'active', u.id);
+  if (revoke) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  A.logAccess(u.id, revoke ? 'revoked' : 'approved_permanent', 'observer');
+  res.json(observerOut(userRow(u.id)));
+}
+r.delete('/observers/:id', (req, res) => {
+  const u = observerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
   db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
   res.json({ ok: true });
 });

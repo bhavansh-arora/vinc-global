@@ -184,6 +184,36 @@ function adminKycUploaded(u, type) {
     facts: [['Member', `${u.name || '—'} (${u.uid})`], ['Document', type]], button: { text: 'Review KYC', path: '/admin#kyc' } });
 }
 
+function adminInvoiceUploaded(u, inv) {
+  toAdmin({ kind: 'admin', subject: `Advisory invoice for ${inv.month_label} from ${u.name || u.uid}`, title: 'Advisory invoice uploaded',
+    facts: [['Advisor', `${u.name || '—'} (${u.uid})`], ['Month', inv.month_label], ...(inv.invoice_no ? [['Invoice no.', inv.invoice_no]] : []), ...(inv.amount ? [['Amount', `Rs. ${Number(inv.amount).toLocaleString('en-IN')}`]] : [])],
+    quote: inv.note || null,
+    button: { text: 'Review invoices', path: '/admin#invoices' } });
+}
+
+function invoiceReviewed(u, inv) {
+  const words = {
+    approved: [`Invoice approved: ${inv.month_label}`, 'Your invoice is approved', `Your advisory invoice for ${inv.month_label} is approved. It will be paid to your account.`],
+    paid: [`Invoice paid: ${inv.month_label}`, 'Your invoice is paid', `Your advisory invoice for ${inv.month_label} has been paid.`],
+    rejected: [`Invoice for ${inv.month_label}: please upload it again`, 'We need a corrected invoice', `We could not accept your advisory invoice for ${inv.month_label}. Please upload a corrected one from the Invoices page.`],
+  }[inv.status];
+  if (!words) return false;
+  return mail.send({
+    to: u.email, kind: 'invoice', subject: words[0], title: words[1], greeting: `Hello ${first(u)},`,
+    lines: [words[2]],
+    facts: inv.status === 'paid' ? [['Paid on', inv.paid_on], ...(inv.payment_ref ? [['Reference', inv.payment_ref]] : [])] : [],
+    quote: inv.admin_note || null,
+    button: { text: 'Open my invoices', path: '/advisor#invoices' },
+  });
+}
+
+function adminObserverUpgraded(u) {
+  toAdmin({ kind: 'admin', subject: `${u.name || u.uid} upgraded to advisor`, title: 'An observer is now an advisor',
+    lines: [`${u.name || u.uid} upgraded themselves from observer to advisor. They have a temporary window and their onboarding agreements to sign; signing them makes them permanent.`],
+    facts: [['Name', u.name || '—'], ['VINC ID', u.uid], ...(u.email ? [['Email', u.email]] : [])],
+    button: { text: 'Open members', path: '/admin#members' } });
+}
+
 function idRequested(r) {
   toAdmin({
     kind: 'admin', subject: `VINC ID request from ${r.name}`, title: 'Someone asked for a VINC ID', replyTo: r.email,
@@ -247,5 +277,5 @@ module.exports = {
   agreementReady, agreementSignedAdmin, agreementExecuted, agreementVoided,
   invitation, loginReady, approved, kycReviewed, investmentRecorded, certificateIssued,
   newsPublished, documentPublished, priceUpdated, founderReplied,
-  adminSignup, adminNewMessage, adminKycUploaded, idRequested,
+  adminSignup, adminNewMessage, adminKycUploaded, idRequested, adminInvoiceUploaded, invoiceReviewed, adminObserverUpgraded,
 };
