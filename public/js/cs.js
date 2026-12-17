@@ -203,7 +203,9 @@
           <tr><th>VINC ID</th><td class="mono">${VG.esc(me.uid)}</td></tr>
           ${me.role === 'observer' ? '<tr><th>Role</th><td>Observer</td></tr>' : `<tr><th>Designation</th><td>${VG.esc(me.organisation || '—')}</td></tr>`}
           <tr><th>Access</th><td>${me.role === 'observer' ? 'View only: documents shared with everyone, and news from the VINC team' : `View only: documents, signed agreements${me.kyc_access ? ' and members’ KYC documents' : ''}; you sign the agreements VINC sends you`}</td></tr></tbody></table></div>
-        <p class="muted small" style="margin:12px 0 0">You can read everything here but cannot change, download or send anything. Each document you open is recorded.</p></div>
+        <p class="muted small" style="margin:12px 0 0">You can read everything here but cannot change, download or send anything. Each document you open is recorded.</p>
+        ${me.role === 'observer' ? `<label class="switch" style="margin-top:16px"><input type="checkbox" id="email-updates" ${me.email_updates !== false ? 'checked' : ''}><span class="track" aria-hidden="true"></span>
+          <span><b>Email me the news</b><br><span class="muted small">An email${me.email ? ` to <b>${VG.esc(me.email)}</b>` : ''} whenever the VINC team posts an update.</span></span></label>` : ''}</div>
       <form class="card" id="pwd-form"><h3>Change password</h3>
         <label class="field"><span>Current password</span><div class="pwd-wrap"><input class="input" type="password" name="current" autocomplete="current-password" required><button type="button"></button></div></label>
         <label class="field"><span>New password</span><div class="pwd-wrap"><input class="input" type="password" name="next" autocomplete="new-password" required><button type="button"></button></div></label>
@@ -211,6 +213,14 @@
         <p class="form-error" id="pwd-err"></p>
         <button class="btn btn-primary" type="submit">Change password</button></form></div>`;
     if (me.role === 'observer') { el.insertAdjacentHTML('afterbegin', upgradeCard()); bindUpgrade(el); }
+    const upd = $('#email-updates', el);
+    if (upd) upd.addEventListener('change', async (e) => {
+      try {
+        const u = await VG.api('/api/cs/prefs', { method: 'PATCH', body: { email_updates: e.target.checked } });
+        me.email_updates = u.email_updates;
+        VG.toast(u.email_updates ? 'You will get the news by email.' : 'News emails turned off.', 'ok');
+      } catch (ex) { e.target.checked = !e.target.checked; VG.toast(ex.message, 'bad'); }
+    });
     VG.bindPasswords(el);
     $('#pwd-form').addEventListener('submit', async (e) => {
       e.preventDefault();

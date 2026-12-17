@@ -821,7 +821,7 @@
             <label class="drop drop-sm" id="news-drop">${VG.icon.upload}<b>Drop a PDF or image here, or click to choose</b><span class="muted small">PDF, JPG, PNG or WebP · up to 25 MB</span><span class="file-name"></span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"></label>
             <div class="news-pick" id="news-pick" hidden></div></div>
           <label class="check" style="margin-bottom:8px"><input type="checkbox" name="pinned" value="1"> Pin to the top</label>
-          <label class="check" style="margin-bottom:14px;display:flex"><input type="checkbox" name="notify" value="1" checked> Email members about this update</label>
+          <label class="check" style="margin-bottom:14px;display:flex"><input type="checkbox" name="notify" value="1" checked> Email members and observers about this update</label>
           <p class="form-error" id="news-err"></p>
           <button class="btn btn-primary" type="submit">${VG.icon.send} Publish</button>
         </form>

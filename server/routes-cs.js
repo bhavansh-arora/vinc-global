@@ -27,6 +27,13 @@ r.get('/news', (req, res) => {
   res.json(db.prepare(`SELECT ${require('./routes-auth').NEWS_COLS} FROM news ORDER BY pinned DESC, created_at DESC LIMIT 30`).all());
 });
 
+// "Email me the news": observers can turn the news emails off (and on again).
+r.patch('/prefs', (req, res) => {
+  if (req.user.role !== 'observer') return res.status(403).json({ error: 'Not part of your access.' });
+  db.prepare('UPDATE users SET email_updates = ? WHERE id = ?').run((req.body || {}).email_updates ? 1 : 0, req.user.id);
+  res.json(A.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)));
+});
+
 // An observer becomes an advisor: the full advisor portal with a temporary window, and the onboarding agreements
 // to sign (which make them permanent, as for any advisor).
 r.post('/upgrade', (req, res) => {

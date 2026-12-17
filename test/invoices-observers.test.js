@@ -200,11 +200,6 @@ test('observers get the onboarding email and activate their own VINC ID', async 
   assert.equal(s.body.user.role, 'observer');
   assert.equal(s.body.user.state, 'active');
   assert.equal((await c('GET', '/api/cs/documents')).status, 200);
-  // Observers read the news, members-only posts included
-  await admin('POST', '/api/admin/news', { title: 'Observer-visible update', body: 'Members news.', visibility: 'members' });
-  const news = await c('GET', '/api/cs/news');
-  assert.equal(news.status, 200);
-  assert.ok(news.body.some((n) => n.title === 'Observer-visible update'));
   // Approved automatically: nothing waits in the admin's approvals, and the admin only gets an FYI
   assert.equal((await admin('GET', '/api/admin/stats')).body.pending, 0);
   await mail.drain();
@@ -213,6 +208,22 @@ test('observers get the onboarding email and activate their own VINC ID', async 
   assert.ok(!mail.sent.some((m) => /waiting for approval/.test(m.subject)), 'no approval request for observers');
   // Logging out and back in with their own password works
   assert.equal((await client()('POST', '/api/auth/login', { uid: o.body.uid, password: 'Observer123' })).status, 200);
+  // Observers read the news, members-only posts included
+  mail.sent.length = 0;
+  await admin('POST', '/api/admin/news', { title: 'Observer-visible update', body: 'Members news.', visibility: 'members' });
+  await mail.drain();
+  const newsMail = mail.sent.find((m) => m.to === 'neha.obs@example.com' && /Observer-visible update/.test(m.subject));
+  assert.ok(newsMail, 'observers get the news by email');
+  assert.match(JSON.stringify(newsMail), /\/cs#news/);
+  // ...and can turn it off
+  assert.equal((await c('PATCH', '/api/cs/prefs', { email_updates: false })).body.email_updates, false);
+  mail.sent.length = 0;
+  await admin('POST', '/api/admin/news', { title: 'Quiet update', body: 'No email.', visibility: 'members' });
+  await mail.drain();
+  assert.ok(!mail.sent.some((m) => m.to === 'neha.obs@example.com'), 'no news email once turned off');
+  const news = await c('GET', '/api/cs/news');
+  assert.equal(news.status, 200);
+  assert.ok(news.body.some((n) => n.title === 'Observer-visible update'));
   assert.equal((await c('POST', '/api/auth/signup', { uid: o.body.uid, name: 'X', email: 'x@example.com', password: 'Observer123' })).status, 409);
 
   // Without an email: a generated password as before

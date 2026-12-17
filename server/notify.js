@@ -17,6 +17,9 @@ function activeRecipients(onlyUserId) {
                            AND email_updates = 1 AND (access_type = 'permanent' OR access_expires_at > ?)`).all(Date.now());
   return onlyUserId ? rows.filter((u) => u.id === onlyUserId) : rows;
 }
+// Observers with live access who want update emails. They get the news (and nothing that is members-only).
+const observerRecipients = () => db.prepare(`SELECT * FROM users WHERE role = 'observer' AND status = 'active' AND email IS NOT NULL AND email != ''
+                                             AND email_updates = 1`).all();
 const toAdmin = (msg) => mail.ADMIN_EMAIL && mail.send({ to: mail.ADMIN_EMAIL, ...msg, footer: 'Admin notification from VINC Global.' });
 
 // ---------------------------------------------------------------- account emails
@@ -99,13 +102,13 @@ function certificateIssued(u, c) {
 
 // ---------------------------------------------------------------- update emails
 function newsPublished(n) {
-  for (const u of activeRecipients()) {
+  for (const u of [...activeRecipients(), ...observerRecipients()]) {
     mail.send({
       to: u.email, kind: 'news', subject: `VINC update: ${n.title}`,
       title: n.title, greeting: `Hello ${first(u)},`,
       lines: [...n.body.split(/\n{2,}/).slice(0, 6), ...(n.file_stored ? [`This update includes ${n.file_mime === 'application/pdf' ? 'a PDF' : 'an image'}: open it in the portal.`] : [])],
-      button: { text: 'Read in VINC Global', path: '/advisor#news' },
-      footer: 'You get these because you are a VINC Global member. Turn off update emails under Account in the portal.',
+      button: { text: 'Read in VINC Global', path: u.role === 'observer' ? '/cs#news' : '/advisor#news' },
+      footer: `You get these because you are a VINC Global ${u.role === 'observer' ? 'observer' : 'member'}. Turn off update emails under Account in the portal.`,
     });
   }
 }
