@@ -73,6 +73,7 @@ test('a view-only login sees every document and every signed agreement, and noth
 
   // Documents: all of them, including the one shared with one member, and they open
   const docs = (await cs('GET', '/api/cs/documents')).body;
+  assert.equal((await cs('GET', '/api/cs/news')).status, 403, 'news stays an observer feature');
   assert.deepEqual(docs.map((d) => d.title).sort(), ['Asha side letter', 'Board resolution']);
   assert.equal(docs.find((d) => d.title === 'Asha side letter').audience_name, 'Asha Rao');
   const raw = await cs('GET', `/api/files/doc/${personal.body.id}/raw`);

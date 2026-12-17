@@ -281,7 +281,7 @@
           <p class="muted small" style="margin-top:-4px">Share the ID with the person. They sign up with it and choose a password, then you approve them.</p>
           <div class="seg" id="gen-role" style="margin-bottom:10px"><button type="button" aria-pressed="true" data-value="advisor">Advisor</button><button type="button" aria-pressed="false" data-value="investor">Investor</button><button type="button" aria-pressed="false" data-value="steam_ie">STEAM-IE shareholder</button><button type="button" aria-pressed="false" data-value="observer">Observer</button></div>
           <div class="steam-note" id="gen-steam" hidden><span class="steam-ic">${VG.icon.spark}</span><div><b>Share swap from STEAM-IE</b><p>For STEAM-IE shareholders joining VINC through the share swap. They are investors in the portal (data room, investment tracking, Ask the Founder). No onboarding agreement is sent to them for now: their own agreement will be added later from Agreements.</p></div></div>
-          <div class="steam-note" id="gen-obs" hidden><span class="steam-ic">${VG.icon.eye}</span><div><b>Observer: documents only</b><p>Sees the data room documents shared with everyone, view only, and nothing else. They can upgrade themselves to advisor whenever they are ready (you get an email). With an email, we send them their VINC ID and an activation link: they sign up and are in at once, with no approval needed. Without one, a password is shown to you once. <a href="#" id="gen-obs-list">See all observers ↓</a></p></div></div>
+          <div class="steam-note" id="gen-obs" hidden><span class="steam-ic">${VG.icon.eye}</span><div><b>Observer: documents and news</b><p>Sees the data room documents shared with everyone (view only) and the news, and nothing else. They can upgrade themselves to advisor whenever they are ready (you get an email). With an email, we send them their VINC ID and an activation link: they sign up and are in at once, with no approval needed. Without one, a password is shown to you once. <a href="#" id="gen-obs-list">See all observers ↓</a></p></div></div>
           <div class="form-row">
             <label class="field"><span>Name <span class="hint" id="gen-name-hint">optional</span></span><input class="input" name="name"></label>
             <label class="field"><span>Email <span class="hint">we email the ID here</span></span><input class="input" type="email" name="email"></label>
@@ -356,7 +356,7 @@
     const link = `${location.origin}/signup?uid=${encodeURIComponent(o.uid)}&as=observer`;
     $('#gen-result').innerHTML = `<div class="id-card"><p class="label">Observer invited</p>
       <div class="uid">${VG.esc(o.uid)}</div>
-      <p style="margin:0 0 16px;font-size:.9rem;opacity:.85">${VG.esc(o.name)} · documents only. ${sent ? `Invitation emailed to ${VG.esc(o.email)}.` : 'Email is not set up on the server yet, so the invitation was not delivered: share the activation link yourself.'} They sign up from the link and are in straight away, with no approval needed.</p>
+      <p style="margin:0 0 16px;font-size:.9rem;opacity:.85">${VG.esc(o.name)} · documents and news. ${sent ? `Invitation emailed to ${VG.esc(o.email)}.` : 'Email is not set up on the server yet, so the invitation was not delivered: share the activation link yourself.'} They sign up from the link and are in straight away, with no approval needed.</p>
       <div class="btn-row"><button class="btn btn-amber btn-sm" type="button" id="obs-copy">${VG.icon.copy} Copy activation link</button></div></div>`;
     $('#obs-copy').addEventListener('click', () => copy(link));
   }
@@ -367,7 +367,7 @@
     $('#gen-result').innerHTML = `<div class="id-card"><p class="label">New observer login</p>
       <div class="uid">${VG.esc(o.uid)}</div>
       <div class="vw-cred" style="margin:4px 0 8px"><span>Password</span><b class="mono">${VG.esc(o.password)}</b></div>
-      <p style="margin:0 0 16px;font-size:.9rem;opacity:.85">${VG.esc(o.name)} · documents only. This password is shown only now: share it privately. They log in at ${VG.esc(location.origin)}/login.</p>
+      <p style="margin:0 0 16px;font-size:.9rem;opacity:.85">${VG.esc(o.name)} · documents and news. This password is shown only now: share it privately. They log in at ${VG.esc(location.origin)}/login.</p>
       <div class="btn-row"><button class="btn btn-amber btn-sm" type="button" id="obs-copy">${VG.icon.copy} Copy login details</button></div></div>`;
     $('#obs-copy').addEventListener('click', () => copy(text));
   }
@@ -422,7 +422,7 @@
     try { d = await VG.api('/api/admin/observers'); } catch (e) { box.innerHTML = VG.esc(e.message); return; }
     const list = d.observers;
     box.innerHTML = `<div class="card-head"><h3>Observers <span class="muted small" style="font-family:var(--body)">${list.length}</span></h3><button class="btn btn-primary btn-sm" type="button" id="obs-new">${VG.icon.plus} Add an observer</button></div>
-      <p class="muted small" style="margin-top:-6px">Observers see the documents in the data room that are shared with everyone, view only and watermarked, and nothing else. When they are ready, they can upgrade themselves to advisor: they then get the advisor portal with a ${VG.esc(String(settings.temp_access_hours || 72))}-hour window and their onboarding agreements to sign, and you get an email.</p>
+      <p class="muted small" style="margin-top:-6px">Observers see the documents in the data room that are shared with everyone, view only and watermarked, and the news. Nothing else. When they are ready, they can upgrade themselves to advisor: they then get the advisor portal with a ${VG.esc(String(settings.temp_access_hours || 72))}-hour window and their onboarding agreements to sign, and you get an email.</p>
       <form id="obs-form" class="vw-form" hidden>
         <div class="form-row">
           <label class="field"><span>Name</span><input class="input" name="name" required maxlength="120"></label>

@@ -15,11 +15,12 @@
     agreements: ['To sign', 'Agreements VINC has asked you to sign'],
     signed: ['Signed agreements', 'Every agreement signed in the portal · view only'],
     kyc: ['KYC documents', 'Members’ KYC documents · view only'],
+    news: ['News', 'Updates from the VINC team'],
     account: ['Account', 'Your login'],
   };
   const STATUS = { executed: ['Signed by both parties', 'ok'], member_signed: ['Signed by the member · awaiting VINC', 'warn'], others: ['Shared copy · waiting for other signers', 'teal'] };
   const statusOf = (a) => (a.status === 'member_signed' && a.joint && !a.joint.complete ? STATUS.others : STATUS[a.status]);
-  let me = null, docs = [], signed = [], kyc = [];
+  let me = null, docs = [], signed = [], kyc = [], news = [];
   const KYC_STATUS = { verified: ['Verified', 'ok'], submitted: ['Waiting for review', 'warn'], rejected: ['Rejected', 'bad'] };
 
   document.addEventListener('DOMContentLoaded', async () => {
@@ -31,6 +32,8 @@
       // Observers: the documents, and the way to become an advisor.
       ['agreements', 'signed', 'kyc'].forEach((v) => { const a = $(`.side nav a[data-view=${v}]`); if (a) a.remove(); delete VIEWS[v]; });
       VIEWS.documents[1] = 'Documents shared with everyone · view only';
+    } else {
+      const a = $('.side nav a[data-view=news]'); if (a) a.remove(); delete VIEWS.news;
     }
     $$('[data-ic]').forEach((el) => { el.outerHTML = (VG.icon[el.dataset.ic] || '').replace('<svg', el.closest('.chip') ? '<svg width="14" height="14" style="vertical-align:-2px"' : '<svg'); });
     $('#me-name').textContent = me.name || me.uid;
@@ -46,6 +49,7 @@
     $('[data-count=documents]').textContent = docs.length || '';
     if ($('[data-count=signed]')) $('[data-count=signed]').textContent = signed.length || '';
     if (me.role !== 'observer') countToSign();
+    else news = await VG.api('/api/cs/news').catch(() => []);
     window.addEventListener('hashchange', show);
     show();
   });
@@ -69,8 +73,16 @@
     document.title = `${VIEWS[view][0]} · VINC Global`;
     if (view === 'agreements') {
       VG.memberAgreements.render($('.view[data-view=agreements]'), sub, { onChanged: async () => { countToSign(); signed = await VG.api('/api/cs/agreements').catch(() => signed); $('[data-count=signed]').textContent = signed.length || ''; } });
-    } else ({ documents: renderDocs, signed: renderSigned, kyc: renderKyc, account: renderAccount })[view]();
+    } else ({ documents: renderDocs, signed: renderSigned, kyc: renderKyc, news: renderNews, account: renderAccount })[view]();
     window.scrollTo({ top: 0 });
+  }
+  function renderNews() {
+    const el = $('.view[data-view=news]');
+    el.innerHTML = `<div class="section-title"><div><h2>News from the lab</h2><p>Milestones, partnerships and updates, newest first.</p></div></div>
+      <div class="news-list">${news.map((n) => `<article class="news-item ${n.pinned ? 'pinned' : ''}">
+        <div class="nm">${n.tag ? `<span class="chip warn">${VG.esc(n.tag)}</span>` : ''}<span>${VG.date(n.created_at)}</span>${n.pinned ? '<span class="chip teal">Pinned</span>' : ''}</div>
+        <h3>${VG.esc(n.title)}</h3>${n.body ? `<p>${VG.esc(n.body)}</p>` : ''}${VG.newsFile(n)}</article>`).join('') || `<div class="card">${empty('news', 'No news yet. The team will post updates here.')}</div>`}</div>`;
+    VG.bindNewsFiles(el, news);
   }
   const empty = (icon, text) => `<div class="empty">${VG.icon[icon] || VG.icon.inbox}<p>${VG.esc(text)}</p></div>`;
 
@@ -190,7 +202,7 @@
           <tr><th>Name</th><td>${VG.esc(me.name || '—')}</td></tr>
           <tr><th>VINC ID</th><td class="mono">${VG.esc(me.uid)}</td></tr>
           ${me.role === 'observer' ? '<tr><th>Role</th><td>Observer</td></tr>' : `<tr><th>Designation</th><td>${VG.esc(me.organisation || '—')}</td></tr>`}
-          <tr><th>Access</th><td>${me.role === 'observer' ? 'View only: documents shared with everyone' : `View only: documents, signed agreements${me.kyc_access ? ' and members’ KYC documents' : ''}; you sign the agreements VINC sends you`}</td></tr></tbody></table></div>
+          <tr><th>Access</th><td>${me.role === 'observer' ? 'View only: documents shared with everyone, and news from the VINC team' : `View only: documents, signed agreements${me.kyc_access ? ' and members’ KYC documents' : ''}; you sign the agreements VINC sends you`}</td></tr></tbody></table></div>
         <p class="muted small" style="margin:12px 0 0">You can read everything here but cannot change, download or send anything. Each document you open is recorded.</p></div>
       <form class="card" id="pwd-form"><h3>Change password</h3>
         <label class="field"><span>Current password</span><div class="pwd-wrap"><input class="input" type="password" name="current" autocomplete="current-password" required><button type="button"></button></div></label>

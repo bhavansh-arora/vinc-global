@@ -21,6 +21,12 @@ r.get('/documents', (req, res) => {
                        ${observer ? 'WHERE d.audience_user_id IS NULL' : ''} ORDER BY d.created_at DESC`).all());
 });
 
+// News from the VINC team, as members see it. Observers only (the Company Secretary's access is unchanged).
+r.get('/news', (req, res) => {
+  if (req.user.role !== 'observer') return res.status(403).json({ error: 'Not part of your access.' });
+  res.json(db.prepare(`SELECT ${require('./routes-auth').NEWS_COLS} FROM news ORDER BY pinned DESC, created_at DESC LIMIT 30`).all());
+});
+
 // An observer becomes an advisor: the full advisor portal with a temporary window, and the onboarding agreements
 // to sign (which make them permanent, as for any advisor).
 r.post('/upgrade', (req, res) => {

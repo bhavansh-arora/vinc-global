@@ -200,6 +200,11 @@ test('observers get the onboarding email and activate their own VINC ID', async 
   assert.equal(s.body.user.role, 'observer');
   assert.equal(s.body.user.state, 'active');
   assert.equal((await c('GET', '/api/cs/documents')).status, 200);
+  // Observers read the news, members-only posts included
+  await admin('POST', '/api/admin/news', { title: 'Observer-visible update', body: 'Members news.', visibility: 'members' });
+  const news = await c('GET', '/api/cs/news');
+  assert.equal(news.status, 200);
+  assert.ok(news.body.some((n) => n.title === 'Observer-visible update'));
   // Approved automatically: nothing waits in the admin's approvals, and the admin only gets an FYI
   assert.equal((await admin('GET', '/api/admin/stats')).body.pending, 0);
   await mail.drain();

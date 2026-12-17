@@ -37,7 +37,7 @@ Advisors have an **Invoices** page to upload their monthly advisory invoice (PDF
 
 ## Observers
 
-Under **Members & IDs → Observers**, the admin creates observer logins (`VG-OBS-01`…, password generated and shown once). Observers see only the documents in the data room that are shared with everyone, view only and watermarked. They can **Upgrade to advisor** themselves at any time: the same login moves to the advisor portal with a temporary window and the onboarding agreements to sign (signing makes them permanent), and the admin gets an email.
+Under **Members & IDs → Observers**, the admin creates observer logins (`VG-OBS-01`…). With an email, the observer is sent their VINC ID and an activation link, signs up and is in at once (no approval step); without one, a password is generated and shown once. Observers see the documents in the data room that are shared with everyone (view only and watermarked) and the news. They can **Upgrade to advisor** themselves at any time: the same login moves to the advisor portal with a temporary window and the onboarding agreements to sign (signing makes them permanent), and the admin gets an email.
 
 ## View-only access (directors, company secretary, staff)
 
