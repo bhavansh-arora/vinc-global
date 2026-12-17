@@ -279,13 +279,14 @@
     el.innerHTML = `<div class="grid grid-2" style="align-items:start">
         <form class="card" id="gen-form"><h3>Generate a new ID</h3>
           <p class="muted small" style="margin-top:-4px">Share the ID with the person. They sign up with it and choose a password, then you approve them.</p>
-          <div class="seg" id="gen-role" style="margin-bottom:10px"><button type="button" aria-pressed="true" data-value="advisor">Advisor</button><button type="button" aria-pressed="false" data-value="investor">Investor</button><button type="button" aria-pressed="false" data-value="steam_ie">STEAM-IE shareholder</button></div>
+          <div class="seg" id="gen-role" style="margin-bottom:10px"><button type="button" aria-pressed="true" data-value="advisor">Advisor</button><button type="button" aria-pressed="false" data-value="investor">Investor</button><button type="button" aria-pressed="false" data-value="steam_ie">STEAM-IE shareholder</button><button type="button" aria-pressed="false" data-value="observer">Observer</button></div>
           <div class="steam-note" id="gen-steam" hidden><span class="steam-ic">${VG.icon.spark}</span><div><b>Share swap from STEAM-IE</b><p>For STEAM-IE shareholders joining VINC through the share swap. They are investors in the portal (data room, investment tracking, Ask the Founder). No onboarding agreement is sent to them for now: their own agreement will be added later from Agreements.</p></div></div>
+          <div class="steam-note" id="gen-obs" hidden><span class="steam-ic">${VG.icon.eye}</span><div><b>Observer: documents only</b><p>Sees the data room documents shared with everyone, view only, and nothing else. They can upgrade themselves to advisor whenever they are ready (you get an email). A password is generated and shown to you once. <a href="#" id="gen-obs-list">See all observers ↓</a></p></div></div>
           <div class="form-row">
-            <label class="field"><span>Name <span class="hint">optional</span></span><input class="input" name="name"></label>
+            <label class="field"><span>Name <span class="hint" id="gen-name-hint">optional</span></span><input class="input" name="name"></label>
             <label class="field"><span>Email <span class="hint">we email the ID here</span></span><input class="input" type="email" name="email"></label>
           </div>
-          <details style="margin-bottom:14px"><summary class="small" style="cursor:pointer;font-weight:700">More options: custom ID, starting password, pre-approval</summary>
+          <details id="gen-more" style="margin-bottom:14px"><summary class="small" style="cursor:pointer;font-weight:700">More options: custom ID, starting password, pre-approval</summary>
             <div style="padding-top:12px">
               <label class="field"><span>Custom ID <span class="hint">leave empty to generate one</span></span><input class="input mono" name="uid" placeholder="VG-ADV-XXXXXX"></label>
               <label class="field"><span>Starting password <span class="hint">skip sign-up and set one for them</span></span><div class="pwd-wrap"><input class="input" type="password" name="password" autocomplete="new-password"><button type="button"></button></div></label>
@@ -311,8 +312,16 @@
     VG.seg($('#gen-role'), (v) => {
       role = v;
       $('#gen-steam').hidden = v !== 'steam_ie';
+      // Observers: a login with a generated password, no sign-up, approval or pre-approval options.
+      const obs = v === 'observer';
+      $('#gen-obs').hidden = !obs;
+      $('#gen-more').hidden = obs;
+      $('#gen-name-hint').textContent = obs ? 'required' : 'optional';
+      $('#gen-form [name=email]').previousElementSibling.querySelector('.hint').textContent = obs ? 'optional' : 'we email the ID here';
+      $('#gen-form [type=submit]').innerHTML = `${VG.icon.spark} ${obs ? 'Create observer login' : 'Generate ID'}`;
       uidInput.placeholder = v === 'steam_ie' ? 'VG-SIE-XXXXXX' : v === 'investor' ? 'VG-INV-XXXXXX' : 'VG-ADV-XXXXXX';
     });
+    $('#gen-obs-list').addEventListener('click', (e) => { e.preventDefault(); $('#obs-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     VG.bindPasswords(el);
     $('#gen-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -320,6 +329,14 @@
       $('#gen-err').textContent = '';
       await VG.busy(e.currentTarget.querySelector('[type=submit]'), async () => {
         try {
+          if (role === 'observer') {
+            if (!String(f.name || '').trim()) { $('#gen-err').textContent = 'Enter the observer’s name.'; return; }
+            const o = await VG.api('/api/admin/observers', { body: { name: f.name, email: f.email, uid: f.uid } });
+            e.target.reset();
+            showObserverLogin(o);
+            paintObservers();
+            return;
+          }
           const u = await VG.api('/api/admin/users', { body: { ...f, role } });
           e.target.reset();
           showGenerated(u, !!f.password);
@@ -331,6 +348,17 @@
     $('#m-filter').addEventListener('change', paintMembers);
     $('#m-type').addEventListener('change', paintMembers);
     paintMembers();
+  }
+
+  // A new observer's login, shown once (the password is not stored in readable form).
+  function showObserverLogin(o) {
+    const text = `VINC Global (observer)\nLog in: ${location.origin}/login\nVINC ID: ${o.uid}\nPassword: ${o.password}`;
+    $('#gen-result').innerHTML = `<div class="id-card"><p class="label">New observer login</p>
+      <div class="uid">${VG.esc(o.uid)}</div>
+      <div class="vw-cred" style="margin:4px 0 8px"><span>Password</span><b class="mono">${VG.esc(o.password)}</b></div>
+      <p style="margin:0 0 16px;font-size:.9rem;opacity:.85">${VG.esc(o.name)} · documents only. This password is shown only now: share it privately. They log in at ${VG.esc(location.origin)}/login.</p>
+      <div class="btn-row"><button class="btn btn-amber btn-sm" type="button" id="obs-copy">${VG.icon.copy} Copy login details</button></div></div>`;
+    $('#obs-copy').addEventListener('click', () => copy(text));
   }
 
   function showGenerated(u, hasPassword) {
@@ -387,13 +415,14 @@
       <form id="obs-form" class="vw-form" hidden>
         <div class="form-row">
           <label class="field"><span>Name</span><input class="input" name="name" required maxlength="120"></label>
-          <label class="field"><span>Email <span class="hint">optional</span></span><input class="input" type="email" name="email" maxlength="160"></label>
+          <label class="field"><span>Email <span class="hint">we email the VINC ID here</span></span><input class="input" type="email" name="email" maxlength="160"></label>
         </div>
         <div class="form-row">
           <label class="field"><span>Organisation <span class="hint">optional</span></span><input class="input" name="organisation" maxlength="160"></label>
           <label class="field"><span>VINC ID <span class="hint">leave empty for VG-OBS-01, 02…</span></span><input class="input mono" name="uid" placeholder="VG-OBS-01" maxlength="40"></label>
         </div>
-        <p class="muted small">A strong password is generated and shown to you once. Share it privately.</p>
+        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="obs-invite" checked> Email them their VINC ID and a link to choose a password</label>
+        <p class="muted small" id="obs-hint">Like the onboarding email members get. Without an email address, a password is generated and shown to you once to share privately.</p>
         <p class="form-error" id="obs-err"></p>
         <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Create observer login</button><button class="btn btn-soft btn-sm" type="button" id="obs-cancel">Cancel</button></div>
       </form>
@@ -401,10 +430,10 @@
       ${list.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>VINC ID</th><th>Status</th><th>Last login</th><th class="num">Opened</th><th></th></tr></thead><tbody>
         ${list.map((o) => `<tr><td><b>${VG.esc(o.name || '—')}</b>${o.email ? `<div class="muted small">${VG.esc(o.email)}</div>` : ''}</td>
           <td class="mono small">${VG.esc(o.uid)}</td>
-          <td>${o.state === 'active' ? '<span class="chip ok"><span class="dot"></span>Active</span>' : '<span class="chip bad"><span class="dot"></span>Revoked</span>'}</td>
+          <td>${o.state === 'active' ? '<span class="chip ok"><span class="dot"></span>Active</span>' : o.state === 'invited' ? '<span class="chip warn"><span class="dot"></span>Invited · not activated</span>' : '<span class="chip bad"><span class="dot"></span>Revoked</span>'}</td>
           <td class="small">${o.last_login_at ? VG.ago(o.last_login_at) : '—'}</td>
           <td class="num">${o.views}</td>
-          <td><div class="actions"><button class="btn btn-soft btn-xs" data-obs-pwd="${o.id}">New password</button>
+          <td><div class="actions"><button class="btn btn-soft btn-xs" data-obs-invite="${o.id}" data-email="${VG.esc(o.email || '')}">${VG.icon.send.replace('<svg', '<svg width="13" height="13"')} ${o.state === 'invited' ? 'Email again' : 'Email invite'}</button><button class="btn btn-soft btn-xs" data-obs-pwd="${o.id}">New password</button>
             ${o.state === 'active' ? `<button class="btn btn-danger btn-xs" data-obs-revoke="${o.id}">Revoke</button>` : `<button class="btn btn-soft btn-xs" data-obs-restore="${o.id}">Restore</button><button class="btn btn-danger btn-xs" data-obs-del="${o.id}">Delete</button>`}</div></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="muted small" style="margin:0">No observers yet.</p>'}
       ${d.upgraded.length ? `<p class="label" style="margin:16px 0 6px">Upgraded to advisor</p><ul class="log">${d.upgraded.map((x) => `<li><b>${VG.esc(x.name || x.uid)}</b> · ${VG.esc(x.uid)}<time>${VG.dateTime(x.at)}</time></li>`).join('')}</ul>` : ''}`;
@@ -422,14 +451,26 @@
       });
       $('[data-done]', box).addEventListener('click', () => { $('#obs-secret', box).innerHTML = ''; });
     };
+    const emailedToast = (o) => VG.toast(o.emailed && o.email_configured ? `Onboarding email sent to ${o.email}.` : o.emailed ? 'The email is logged, but email is not set up on the server yet, so it was not delivered. Share the VINC ID yourself.' : 'The email could not be sent.', o.emailed && o.email_configured ? 'ok' : 'bad');
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       $('#obs-err', box).textContent = '';
+      const body = { ...Object.fromEntries(new FormData(form)), send_invite: $('#obs-invite', box).checked };
       await VG.busy(form.querySelector('[type=submit]'), async () => {
-        try { const o = await VG.api('/api/admin/observers', { body: Object.fromEntries(new FormData(form)) }); await paintObservers(); showSecret(o, `Observer login for ${o.name}`); }
-        catch (ex) { $('#obs-err', box).textContent = ex.message; }
+        try {
+          const o = await VG.api('/api/admin/observers', { body });
+          await paintObservers();
+          if (o.invited) emailedToast(o); else showSecret(o, `Observer login for ${o.name}`);
+        } catch (ex) { $('#obs-err', box).textContent = ex.message; }
       });
     });
+    $$('[data-obs-invite]', box).forEach((b) => b.addEventListener('click', async () => {
+      const has = b.dataset.email;
+      const answer = await VG.confirm(has ? `We email ${has} their VINC ID and a link to choose a password. Any password they have now stops working.` : 'Add their email address. We email them their VINC ID and a link to choose a password.',
+        { title: 'Send the onboarding email?', ok: 'Send email', input: has ? null : { label: 'Email address', type: 'email', value: '' } });
+      if (answer === false) return;
+      try { const o = await VG.api(`/api/admin/observers/${b.dataset.obsInvite}/invite`, { body: has ? {} : { email: answer } }); await paintObservers(); emailedToast(o); } catch (e) { fail(e); }
+    }));
     $$('[data-obs-pwd]', box).forEach((b) => b.addEventListener('click', async () => {
       if (!(await VG.confirm('Their current password stops working and they are logged out.', { title: 'Give them a new password?', ok: 'New password' }))) return;
       try { const o = await VG.api(`/api/admin/observers/${b.dataset.obsPwd}/password`, { method: 'POST' }); await paintObservers(); showSecret(o, `New password for ${o.name}`); } catch (e) { fail(e); }

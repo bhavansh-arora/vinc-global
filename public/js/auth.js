@@ -65,8 +65,18 @@
       const btn = form.querySelector('[type=submit]');
       await VG.busy(btn, async () => {
         try {
-          await VG.api('/api/auth/signup', { body: { uid: fd.uid.trim(), name: fd.name, email: fd.email, phone: fd.phone, organisation: fd.organisation, password: fd.password } });
+          const r = await VG.api('/api/auth/signup', { body: { uid: fd.uid.trim(), name: fd.name, email: fd.email, phone: fd.phone, organisation: fd.organisation, password: fd.password } });
           const card = document.getElementById('signup-card');
+          if (r.user && r.user.role === 'observer') {
+            card.innerHTML = `<div class="success-burst">
+                <svg class="tick" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><path d="M30 52l13 13 27-29"/></svg>
+                <p class="label">You're in</p>
+                <h1>Welcome, ${VG.esc(fd.name.split(' ')[0])}</h1>
+                <p class="sub">Your VINC ID is active. Read the documents the VINC team shares, and become an advisor from there whenever you are ready.</p>
+                <a class="btn btn-primary" href="/cs">Open the documents ${VG.icon.arrow}</a>
+              </div>`;
+            return;
+          }
           card.innerHTML = `<div class="success-burst">
               <svg class="tick" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><path d="M30 52l13 13 27-29"/></svg>
               <p class="label">Request sent</p>

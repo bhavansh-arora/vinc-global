@@ -347,13 +347,38 @@ r.post('/observers', (req, res) => {
     for (let n = 1; ; n++) { uid = `VG-OBS-${String(n).padStart(2, '0')}`; if (!db.prepare('SELECT 1 FROM users WHERE uid = ?').get(uid)) break; }
   }
   const email = str(b.email, 160) || null;
+  if (email && !mail.isEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
   if (email && db.prepare('SELECT 1 FROM users WHERE lower(email) = lower(?)').get(email)) return res.status(409).json({ error: 'Someone on the portal already uses that email.' });
-  const password = newPassword();
   const now = Date.now();
-  const id = db.prepare("INSERT INTO users (uid, role, name, email, phone, organisation, password_hash, status, access_type, approved_at, signup_at, created_at) VALUES (?, 'observer', ?, ?, ?, ?, ?, 'active', 'permanent', ?, ?, ?)")
-    .run(uid, name, email, str(b.phone, 40) || null, str(b.organisation, 160) || null, bcrypt.hashSync(password, 10), now, now, now).lastInsertRowid;
+  // With an email: the onboarding email, like members get (VINC ID and a link to choose a password).
+  // Without one, or if the admin prefers: a generated password, shown once, to share privately.
+  const invite = !!email && b.send_invite !== false && b.send_invite !== '0';
+  const password = invite ? null : newPassword();
+  const id = db.prepare("INSERT INTO users (uid, role, name, email, phone, organisation, password_hash, status, access_type, approved_at, signup_at, created_at) VALUES (?, 'observer', ?, ?, ?, ?, ?, ?, 'permanent', ?, ?, ?)")
+    .run(uid, name, email, str(b.phone, 40) || null, str(b.organisation, 160) || null, password ? bcrypt.hashSync(password, 10) : null, invite ? 'invited' : 'active', invite ? null : now, invite ? null : now, now).lastInsertRowid;
   A.logAccess(id, 'id_generated', 'observer');
-  res.json({ ...observerOut(userRow(id)), password });
+  const fresh = userRow(id);
+  if (invite) return res.json({ ...observerOut(fresh), invited: true, emailed: notify.invitation(fresh), email_configured: mail.status().configured });
+  res.json({ ...observerOut(fresh), password });
+});
+
+// Send (or send again) the onboarding email: their VINC ID and a link to choose a password. Any password they
+// had stops working; an email address can be added here if the observer has none yet.
+r.post('/observers/:id/invite', (req, res) => {
+  const u = observerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
+  const b = req.body || {};
+  let email = u.email;
+  if (b.email !== undefined && str(b.email, 160)) {
+    email = str(b.email, 160);
+    if (!mail.isEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (db.prepare('SELECT 1 FROM users WHERE lower(email) = lower(?) AND id != ?').get(email, u.id)) return res.status(409).json({ error: 'Someone on the portal already uses that email.' });
+  }
+  if (!email) return res.status(400).json({ error: 'Add an email address for this observer first.' });
+  db.prepare("UPDATE users SET email = ?, password_hash = NULL, status = 'invited' WHERE id = ?").run(email, u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  A.logAccess(u.id, 'invited', 'observer onboarding email');
+  const fresh = userRow(u.id);
+  res.json({ ...observerOut(fresh), emailed: notify.invitation(fresh), email_configured: mail.status().configured });
 });
 r.post('/observers/:id/password', (req, res) => {
   const u = observerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
@@ -367,7 +392,8 @@ r.post('/observers/:id/revoke', (req, res) => setObserverAccess(req, res, true))
 r.post('/observers/:id/restore', (req, res) => setObserverAccess(req, res, false));
 function setObserverAccess(req, res, revoke) {
   const u = observerRow(req.params.id); if (!u) return res.status(404).json({ error: 'Not found.' });
-  db.prepare('UPDATE users SET status = ? WHERE id = ?').run(revoke ? 'revoked' : 'active', u.id);
+  // Restoring someone who never chose a password puts them back to "invited".
+  db.prepare('UPDATE users SET status = ? WHERE id = ?').run(revoke ? 'revoked' : (u.password_hash ? 'active' : 'invited'), u.id);
   if (revoke) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
   A.logAccess(u.id, revoke ? 'revoked' : 'approved_permanent', 'observer');
   res.json(observerOut(userRow(u.id)));

@@ -79,8 +79,18 @@ r.post('/signup', A.rateLimit, (req, res) => {
   const problem = passwordProblem(password);
   if (problem) return res.status(400).json({ error: problem });
   const u = db.prepare('SELECT * FROM users WHERE uid = ?').get(uid);
-  if (!u || !A.isMember(u)) return res.status(404).json({ error: 'We could not find that ID. Check it with the VINC team.' });
+  const observer = !!u && u.role === 'observer';
+  if (!u || !(A.isMember(u) || observer)) return res.status(404).json({ error: 'We could not find that ID. Check it with the VINC team.' });
   if (u.status !== 'invited') return res.status(409).json({ error: 'This ID is already signed up. Please log in instead.' });
+  if (observer) {
+    // The admin invited them, so an observer's ID is ready as soon as they choose a password.
+    db.prepare(`UPDATE users SET name = ?, email = ?, phone = ?, organisation = ?, password_hash = ?, status = 'active', access_type = 'permanent', approved_at = ?, signup_at = ? WHERE id = ?`)
+      .run(name, email, phone, organisation, bcrypt.hashSync(password, 10), Date.now(), Date.now(), u.id);
+    A.logAccess(u.id, 'signup', 'observer');
+    A.clearRateLimit(req);
+    A.createSession(res, u.id);
+    return res.json({ user: A.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)) });
+  }
   db.prepare(`UPDATE users SET name = ?, email = ?, phone = ?, organisation = ?, password_hash = ?, status = 'pending', signup_at = ?, renewal_requested = 0 WHERE id = ?`)
     .run(name, email, phone, organisation, bcrypt.hashSync(password, 10), Date.now(), u.id);
   A.logAccess(u.id, 'signup');

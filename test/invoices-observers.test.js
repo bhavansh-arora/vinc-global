@@ -123,7 +123,7 @@ test('observers see shared documents only, and can upgrade themselves to advisor
   const personal = await up('Meera side letter', someone.id);
 
   // The admin creates an observer; the password is shown once
-  const o = await admin('POST', '/api/admin/observers', { name: 'Ravi Observer', email: 'ravi@example.com' });
+  const o = await admin('POST', '/api/admin/observers', { name: 'Ravi Observer', email: 'ravi@example.com', send_invite: false });
   assert.equal(o.status, 200, JSON.stringify(o.body));
   assert.equal(o.body.uid, 'VG-OBS-01');
   assert.match(o.body.password, /^[A-Za-z0-9]{14}$/);
@@ -175,4 +175,48 @@ test('observers see shared documents only, and can upgrade themselves to advisor
   assert.equal((await c2('GET', '/api/cs/documents')).status, 401);
   await admin('POST', `/api/admin/observers/${o2.body.id}/revoke`);
   assert.equal((await c2('POST', '/api/auth/login', { uid: o2.body.uid, password: np.body.password })).status, 403);
+});
+
+test('observers get the onboarding email and activate their own VINC ID', async () => {
+  // With an email: invited, emailed their VINC ID and an activation link
+  mail.sent.length = 0;
+  const o = await admin('POST', '/api/admin/observers', { name: 'Neha Observer', email: 'neha.obs@example.com' });
+  assert.equal(o.status, 200, JSON.stringify(o.body));
+  assert.equal(o.body.invited, true);
+  assert.equal(o.body.password, undefined, 'no password is shown when the observer chooses their own');
+  assert.equal(o.body.state, 'invited');
+  await mail.drain();
+  const email = mail.sent.find((m) => m.to === 'neha.obs@example.com');
+  assert.ok(email, 'onboarding email sent');
+  assert.match(email.subject, new RegExp(o.body.uid));
+  assert.match(JSON.stringify(email), new RegExp(`/signup\\?uid=${o.body.uid}`));
+  assert.match(JSON.stringify(email), /as an observer/);
+
+  // They cannot log in before activating; activating opens their page straight away (no approval step)
+  const c = client();
+  assert.equal((await c('POST', '/api/auth/login', { uid: o.body.uid, password: 'whatever1' })).status, 400);
+  const s = await c('POST', '/api/auth/signup', { uid: o.body.uid, name: 'Neha Observer', email: 'neha.obs@example.com', password: 'Observer123' });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  assert.equal(s.body.user.role, 'observer');
+  assert.equal(s.body.user.state, 'active');
+  assert.equal((await c('GET', '/api/cs/documents')).status, 200);
+  assert.equal((await c('POST', '/api/auth/signup', { uid: o.body.uid, name: 'X', email: 'x@example.com', password: 'Observer123' })).status, 409);
+
+  // Without an email: a generated password as before
+  const p = await admin('POST', '/api/admin/observers', { name: 'No Email' });
+  assert.match(p.body.password, /^[A-Za-z0-9]{14}$/);
+  assert.equal(p.body.state, 'active');
+
+  // An observer added earlier without an email: add one and send the onboarding email
+  assert.equal((await admin('POST', `/api/admin/observers/${p.body.id}/invite`, {})).status, 400, 'needs an email');
+  mail.sent.length = 0;
+  const inv = await admin('POST', `/api/admin/observers/${p.body.id}/invite`, { email: 'late@example.com' });
+  assert.equal(inv.status, 200, JSON.stringify(inv.body));
+  assert.equal(inv.body.state, 'invited');
+  await mail.drain();
+  assert.ok(mail.sent.some((m) => m.to === 'late@example.com'));
+  assert.equal((await client()('POST', '/api/auth/login', { uid: p.body.uid, password: p.body.password })).status, 400, 'the old password no longer works');
+  // Restoring a revoked observer who never activated puts them back to invited
+  await admin('POST', `/api/admin/observers/${p.body.id}/revoke`);
+  assert.equal((await admin('POST', `/api/admin/observers/${p.body.id}/restore`)).body.state, 'invited');
 });

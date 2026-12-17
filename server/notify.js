@@ -25,7 +25,9 @@ function invitation(u) {
     to: u.email, kind: 'invite', subject: `Your VINC ID: ${u.uid}`,
     title: 'Welcome to VINC Global',
     greeting: `Hello ${first(u)},`,
-    lines: [u.investor_type === 'steam_ie'
+    lines: u.role === 'observer' ? [
+      `You have been invited to VINC Global, the private portal of ${company()}, as an observer. You can read the documents the VINC team shares, and become a VINC advisor from the portal whenever you are ready.`,
+      'Use your VINC ID below to choose a password. Your access opens as soon as you do.'] : [u.investor_type === 'steam_ie'
         ? `You have been invited to VINC Global as a STEAM-IE shareholder joining ${company()} through the share swap. This is the private portal for the people who back ${company()}.`
         : `You have been invited to VINC Global, the private portal for the ${u.role === 'investor' ? 'investors' : 'advisors'} who back ${company()}.`,
       'Use your VINC ID below to sign up and choose a password. The team will then open the doors for you.'],
