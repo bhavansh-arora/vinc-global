@@ -25,7 +25,7 @@ function publicSettings() {
 
 r.get('/settings', (_req, res) => res.json(publicSettings()));
 
-const NEWS_COLS = "id, title, body, tag, pinned, visibility, created_at, file_name, file_mime, file_size, CASE WHEN file_stored IS NULL THEN 0 ELSE 1 END AS has_file";
+const NEWS_COLS = "id, title, body, tag, pinned, visibility, created_at, edited_at, file_name, file_mime, file_size, CASE WHEN file_stored IS NULL THEN 0 ELSE 1 END AS has_file";
 
 r.get('/news', (_req, res) => {
   res.json(db.prepare(`SELECT ${NEWS_COLS} FROM news WHERE visibility = 'public' ORDER BY pinned DESC, created_at DESC LIMIT 6`).all());

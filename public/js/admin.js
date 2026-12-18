@@ -771,7 +771,8 @@
   function renderNews() {
     const el = viewEl('news');
     el.innerHTML = `<div class="grid grid-2" style="align-items:start">
-        <form class="card" id="news-form"><h3>Post an update</h3>
+        <form class="card" id="news-form"><h3 id="news-form-title">Post an update</h3>
+          <div class="news-editing" id="news-editing" hidden></div>
           <label class="field"><span>Headline</span><input class="input" name="title" required maxlength="200"></label>
           <div class="form-row">
             <label class="field"><span>Tag <span class="hint">optional</span></span><input class="input" name="tag" placeholder="Milestone, Partnership…" maxlength="40"></label>
@@ -780,51 +781,95 @@
           <label class="field"><span>Update</span><textarea class="input" name="body" maxlength="8000" style="min-height:150px"></textarea></label>
           <div class="field"><span class="field-label">Attach a PDF, image or video <span class="hint">optional</span></span>
             <label class="drop drop-sm" id="news-drop">${VG.icon.upload}<b>Drop a PDF, image or video here, or click to choose</b><span class="muted small">PDF, JPG, PNG or WebP up to ${VG.esc(String(VG.maxUploadMb || 25))} MB · MP4, MOV or WebM video up to ${VG.esc(String(VG.videoMaxMb || 200))} MB</span><span class="file-name"></span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.mp4,.m4v,.mov,.webm,application/pdf,image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"></label>
-            <div class="news-pick" id="news-pick" hidden></div></div>
+            <div class="news-pick" id="news-pick" hidden></div>
+            <div class="news-pick" id="news-current" hidden></div></div>
           <label class="check" style="margin-bottom:8px"><input type="checkbox" name="pinned" value="1"> Pin to the top</label>
-          <label class="check" style="margin-bottom:14px;display:flex"><input type="checkbox" name="notify" value="1" checked> Email members and observers about this update</label>
+          <label class="check" id="news-notify" style="margin-bottom:14px;display:flex"><input type="checkbox" name="notify" value="1" checked> Email members and observers about this update</label>
           <p class="form-error" id="news-err"></p>
-          <button class="btn btn-primary" type="submit">${VG.icon.send} Publish</button>
+          <div class="btn-row"><button class="btn btn-primary" type="submit">${VG.icon.send} Publish</button><button class="btn btn-soft" type="button" id="news-cancel" hidden>Cancel</button></div>
         </form>
         <div class="card"><h3>Published</h3><div class="news-list" id="news-list"></div></div></div>`;
     const newsDrop = $('#news-drop');
     const newsInput = newsDrop.querySelector('input');
     bindDrop(newsDrop);
     let pickUrl = null;
+    let editing = null;      // the post being edited, or null when posting a new one
+    let removeCurrent = false; // editing: drop the post's current attachment
+    const kindBadge = (mime, name) => /^video\//.test(mime || '') || /\.(mp4|m4v|mov|webm)$/i.test(name || '') ? '<span class="kind" style="width:36px;height:42px;font-size:.58rem;padding-bottom:5px;background:var(--teal)">VIDEO</span>'
+      : /^image\//.test(mime || '') ? '<span class="kind" style="width:36px;height:42px;font-size:.58rem;padding-bottom:5px;background:var(--amber)">IMG</span>'
+      : '<span class="kind pdf" style="width:36px;height:42px;font-size:.58rem;padding-bottom:5px">PDF</span>';
+    const showCurrent = () => {
+      const box = $('#news-current');
+      const has = editing && editing.has_file && !removeCurrent && !newsInput.files.length;
+      box.hidden = !has;
+      if (!has) { box.innerHTML = ''; return; }
+      box.innerHTML = `${kindBadge(editing.file_mime, editing.file_name)}
+        <span class="np-t"><b>${VG.esc(editing.file_name || 'Attachment')}</b><span>${VG.size(editing.file_size)} · attached now · choose a file above to replace it</span></span>
+        <button type="button" class="btn btn-soft btn-xs" id="news-remove-current">Remove</button>`;
+      $('#news-remove-current').addEventListener('click', () => { removeCurrent = true; showCurrent(); VG.toast('The attachment will be removed when you save.', 'ok'); });
+    };
     const showPick = () => {
       const file = newsInput.files[0];
       const box = $('#news-pick');
       if (pickUrl) { URL.revokeObjectURL(pickUrl); pickUrl = null; }
+      showCurrent();
       if (!file) { box.hidden = true; box.innerHTML = ''; newsDrop.hidden = false; newsDrop.querySelector('.file-name').textContent = ''; return; }
       const isImg = /^image\//.test(file.type);
       const isVid = /^video\//.test(file.type) || /\.(mp4|m4v|mov|webm)$/i.test(file.name);
       if (isImg || isVid) pickUrl = URL.createObjectURL(file);
       box.innerHTML = `${isImg ? `<img src="${pickUrl}" alt="">` : isVid ? `<video src="${pickUrl}" muted playsinline preload="metadata"></video>` : '<span class="kind pdf" style="width:36px;height:42px;font-size:.58rem;padding-bottom:5px">PDF</span>'}
-        <span class="np-t"><b>${VG.esc(file.name)}</b><span>${VG.size(file.size)} · will be published with the post</span></span>
+        <span class="np-t"><b>${VG.esc(file.name)}</b><span>${VG.size(file.size)} · ${editing && editing.has_file && !removeCurrent ? 'replaces the current attachment' : 'will be published with the post'}</span></span>
         <button type="button" class="btn btn-soft btn-xs" id="news-unpick">Remove</button>`;
       box.hidden = false;
       newsDrop.hidden = true;
       $('#news-unpick').addEventListener('click', () => { newsInput.value = ''; showPick(); });
     };
     newsInput.addEventListener('change', showPick);
-    $('#news-form').addEventListener('submit', async (e) => {
+    const form = $('#news-form');
+    const setMode = (n) => {
+      editing = n; removeCurrent = false;
+      form.reset(); newsInput.value = '';
+      const submit = form.querySelector('[type=submit]');
+      $('#news-form-title').textContent = n ? 'Edit update' : 'Post an update';
+      $('#news-notify').hidden = !!n;
+      $('#news-cancel').hidden = !n;
+      $('#news-editing').hidden = !n;
+      submit.innerHTML = n ? `${VG.icon.check} Save changes` : `${VG.icon.send} Publish`;
+      if (n) {
+        const el = form.elements;
+        el.title.value = n.title; el.body.value = n.body || ''; el.tag.value = n.tag || '';
+        el.visibility.value = n.visibility; el.pinned.checked = !!n.pinned;
+        $('#news-editing').innerHTML = `Editing the post from ${VG.date(n.created_at)}. Saving changes it for everyone who can see it; no emails go out.`;
+      }
+      $('#news-err').textContent = '';
+      showPick();
+    };
+    $('#news-cancel').addEventListener('click', () => setMode(null));
+    VG.newsDeleted = (id) => { if (editing && String(editing.id) === String(id)) setMode(null); };
+    VG.newsEdit = (n) => { setMode(n); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); form.elements.title.focus({ preventScroll: true }); };
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const form = e.currentTarget;
       const fd = new FormData(form);
       $('#news-err').textContent = '';
-      if (!String(fd.get('body') || '').trim() && !newsInput.files.length) { $('#news-err').textContent = 'Write the update, or attach a PDF, image or video.'; return; }
+      const keepsFile = editing && editing.has_file && !removeCurrent;
+      if (!String(fd.get('body') || '').trim() && !newsInput.files.length && !keepsFile) { $('#news-err').textContent = 'Write the update, or attach a PDF, image or video.'; return; }
       fd.set('pinned', fd.get('pinned') ? '1' : '0');
       fd.set('notify', fd.get('notify') ? '1' : '0');
       if (!newsInput.files.length) fd.delete('file');
+      if (editing) { fd.delete('notify'); fd.set('remove_file', removeCurrent && !newsInput.files.length ? '1' : '0'); }
+      const url = editing ? `/api/admin/news/${editing.id}` : '/api/admin/news';
+      const method = editing ? 'PUT' : 'POST';
       await VG.busy(form.querySelector('[type=submit]'), async () => {
         try {
           const btn = form.querySelector('[type=submit]');
           const big = newsInput.files.length && newsInput.files[0].size > 2 * 1024 * 1024;
           let n;
-          try { n = big ? await VG.upload('/api/admin/news', fd, (p) => { btn.lastChild.textContent = ` Uploading ${p}%`; }) : await VG.api('/api/admin/news', { method: 'POST', form: fd }); }
-          finally { btn.lastChild.textContent = ' Publish'; }
-          VG.toast(n.has_file ? `Published with ${/^image\//.test(n.file_mime) ? 'the image' : /^video\//.test(n.file_mime) ? 'the video' : 'the PDF'}.` : 'Published.', 'ok');
-          form.reset(); newsInput.value = ''; showPick(); paintNews(); loadStats();
+          const label = btn.lastChild.textContent;
+          try { n = big ? await VG.upload(url, fd, (p) => { btn.lastChild.textContent = ` Uploading ${p}%`; }, method) : await VG.api(url, { method, form: fd }); }
+          finally { btn.lastChild.textContent = label; }
+          VG.toast(editing ? 'Changes saved.' : n.has_file ? `Published with ${/^image\//.test(n.file_mime) ? 'the image' : /^video\//.test(n.file_mime) ? 'the video' : 'the PDF'}.` : 'Published.', 'ok');
+          setMode(null); paintNews(); loadStats();
         } catch (ex) { $('#news-err').textContent = ex.message; }
       });
     });
@@ -835,16 +880,19 @@
     if (!list) return;
     const box = $('#news-list');
     box.innerHTML = list.map((n) => `<article class="news-item ${n.pinned ? 'pinned' : ''}">
-        <div class="nm">${n.tag ? `<span class="chip warn">${VG.esc(n.tag)}</span>` : ''}<span>${VG.date(n.created_at)}</span><span class="chip ${n.visibility === 'public' ? 'teal' : ''}">${n.visibility === 'public' ? 'Public' : 'Members'}</span></div>
+        <div class="nm">${n.tag ? `<span class="chip warn">${VG.esc(n.tag)}</span>` : ''}<span>${VG.date(n.created_at)}</span><span class="chip ${n.visibility === 'public' ? 'teal' : ''}">${n.visibility === 'public' ? 'Public' : 'Members'}</span>${n.edited_at ? `<span title="${VG.esc(VG.dateTime(n.edited_at))}">· edited</span>` : ''}</div>
         <h3>${VG.esc(n.title)}</h3>${n.body ? `<p>${VG.esc(n.body)}</p>` : ''}${VG.newsFile(n)}
-        <div class="btn-row"><button class="btn btn-soft btn-xs" data-pin="${n.id}" data-on="${n.pinned ? 0 : 1}">${n.pinned ? 'Unpin' : 'Pin'}</button><button class="btn btn-soft btn-xs" data-vis="${n.id}" data-to="${n.visibility === 'public' ? 'members' : 'public'}">${n.visibility === 'public' ? 'Members only' : 'Make public'}</button><button class="btn btn-danger btn-xs" data-nd="${n.id}">Delete</button></div>
+        <div class="btn-row"><button class="btn btn-soft btn-xs" data-nedit="${n.id}">${VG.icon.edit.replace('<svg', '<svg width="13" height="13"')} Edit</button><button class="btn btn-soft btn-xs" data-pin="${n.id}" data-on="${n.pinned ? 0 : 1}">${n.pinned ? 'Unpin' : 'Pin'}</button><button class="btn btn-soft btn-xs" data-vis="${n.id}" data-to="${n.visibility === 'public' ? 'members' : 'public'}">${n.visibility === 'public' ? 'Members only' : 'Make public'}</button><button class="btn btn-danger btn-xs" data-nd="${n.id}">Delete</button></div>
       </article>`).join('') || empty('news', 'No news yet.');
     VG.bindNewsFiles(box, list);
+    $$('[data-nedit]', box).forEach((b) => b.addEventListener('click', () => VG.newsEdit(list.find((x) => String(x.id) === b.dataset.nedit))));
     $$('[data-pin]', box).forEach((b) => b.addEventListener('click', async () => { await VG.api(`/api/admin/news/${b.dataset.pin}`, { method: 'PATCH', body: { pinned: b.dataset.on === '1' } }).catch(fail); paintNews(); }));
     $$('[data-vis]', box).forEach((b) => b.addEventListener('click', async () => { await VG.api(`/api/admin/news/${b.dataset.vis}`, { method: 'PATCH', body: { visibility: b.dataset.to } }).catch(fail); paintNews(); }));
     $$('[data-nd]', box).forEach((b) => b.addEventListener('click', async () => {
-      if (!(await VG.confirm('This removes the post for everyone.', { title: 'Delete this post?', ok: 'Delete', danger: true }))) return;
-      await VG.api(`/api/admin/news/${b.dataset.nd}`, { method: 'DELETE' }).catch(fail); paintNews(); loadStats();
+      if (!(await VG.confirm('This removes the post, and its attachment, for everyone.', { title: 'Delete this post?', ok: 'Delete', danger: true }))) return;
+      await VG.api(`/api/admin/news/${b.dataset.nd}`, { method: 'DELETE' }).catch(fail);
+      if (VG.newsDeleted) VG.newsDeleted(b.dataset.nd);
+      VG.toast('Post deleted.', 'ok'); paintNews(); loadStats();
     }));
   }
 

@@ -424,6 +424,26 @@ r.post('/news', up.single('news'), (req, res) => {
   if (req.body.notify === undefined || yes(req.body.notify)) notify.newsPublished(row);
   res.json(db.prepare(`SELECT ${NEWS_COLS()} FROM news WHERE id = ?`).get(row.id));
 });
+r.put('/news/:id', up.single('news'), (req, res) => {
+  const f = req.file;
+  const drop = () => { if (f) up.removeStored(f.filename); };
+  const n = db.prepare('SELECT * FROM news WHERE id = ?').get(req.params.id);
+  if (!n) { drop(); return res.status(404).json({ error: 'This post no longer exists.' }); }
+  const b = req.body || {};
+  const title = str(b.title, 200), body = str(b.body, 8000);
+  const removeFile = yes(b.remove_file);
+  const keepsFile = !!f || (!!n.file_stored && !removeFile);
+  if (!title || (!body && !keepsFile)) { drop(); return res.status(400).json({ error: 'Add a headline and the news text (or attach a PDF, image or video).' }); }
+  const vis = b.visibility === 'public' ? 'public' : b.visibility === 'members' ? 'members' : n.visibility;
+  const pinned = b.pinned === undefined ? n.pinned : (yes(b.pinned) ? 1 : 0);
+  let file = { stored: n.file_stored, name: n.file_name, mime: n.file_mime, size: n.file_size };
+  if (f) file = { stored: f.filename, name: f.originalname.slice(0, 200), mime: f.vgMime, size: f.size };
+  else if (removeFile) file = { stored: null, name: null, mime: null, size: null };
+  db.prepare('UPDATE news SET title = ?, body = ?, tag = ?, visibility = ?, pinned = ?, file_stored = ?, file_name = ?, file_mime = ?, file_size = ?, edited_at = ? WHERE id = ?')
+    .run(title, body, str(b.tag, 40) || null, vis, pinned, file.stored, file.name, file.mime, file.size, Date.now(), n.id);
+  if (n.file_stored && n.file_stored !== file.stored) up.removeStored(n.file_stored);
+  res.json(db.prepare(`SELECT ${NEWS_COLS()} FROM news WHERE id = ?`).get(n.id));
+});
 r.patch('/news/:id', (req, res) => {
   const n = db.prepare('SELECT * FROM news WHERE id = ?').get(req.params.id);
   if (!n) return res.status(404).json({ error: 'Not found.' });

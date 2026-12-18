@@ -12,6 +12,7 @@ process.env.DATA_DIR = DATA;
 process.env.MAIL_TRANSPORT = 'json';
 const app = require('../server/index.js');
 const { db } = require('../server/db.js');
+const mail = require('../server/mailer.js');
 
 let server, base;
 before(async () => { server = app.listen(0); await new Promise((r) => server.once('listening', r)); base = `http://127.0.0.1:${server.address().port}`; });
@@ -103,6 +104,32 @@ test('news can carry a PDF or an image, with the right visibility', async () => 
   assert.equal((await part.arrayBuffer()).byteLength, 100);
   assert.equal(part.headers.get('cache-control'), 'no-store, private');
   await admin('DELETE', `/api/admin/news/${v.body.id}`); await admin('DELETE', `/api/admin/news/${mov.body.id}`);
+
+  // Editing a post: text, tag and audience change; the attachment can be kept, replaced or removed; no email goes out
+  mail.sent.length = 0;
+  const ed = await admin('PUT', `/api/admin/news/${p2.body.id}`, undefined, newsForm({ title: 'Lab photo, updated', body: 'Now with a caption.', tag: 'Lab', visibility: 'public' }));
+  assert.equal(ed.status, 200, JSON.stringify(ed.body));
+  assert.equal(ed.body.title, 'Lab photo, updated');
+  assert.equal(ed.body.tag, 'Lab');
+  assert.equal(ed.body.has_file, 1, 'the image is kept');
+  assert.ok(ed.body.edited_at);
+  const oldImg = path.join(DATA, 'uploads', db.prepare('SELECT file_stored FROM news WHERE id = ?').get(p2.body.id).file_stored);
+  assert.ok(fs.existsSync(oldImg));
+  const swap = await admin('PUT', `/api/admin/news/${p2.body.id}`, undefined, newsForm({ title: 'Lab photo, updated', body: 'Now a PDF.', visibility: 'public' }, PDF, 'notes.pdf', 'application/pdf'));
+  assert.equal(swap.body.file_mime, 'application/pdf');
+  assert.equal(swap.body.file_name, 'notes.pdf');
+  const served = await anon('GET', `/api/auth/news/${p2.body.id}/file`);
+  assert.equal(served.headers.get('content-type'), 'application/pdf');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!fs.existsSync(oldImg), 'the replaced file is deleted from the server');
+  // Removing the file needs text to remain
+  assert.equal((await admin('PUT', `/api/admin/news/${p2.body.id}`, undefined, newsForm({ title: 'x', body: '', remove_file: '1' }))).status, 400);
+  const bare = await admin('PUT', `/api/admin/news/${p2.body.id}`, undefined, newsForm({ title: 'Lab photo, updated', body: 'Text only now.', remove_file: '1' }));
+  assert.equal(bare.body.has_file, 0);
+  assert.equal((await anon('GET', `/api/auth/news/${p2.body.id}/file`)).status, 404);
+  assert.equal((await admin('PUT', '/api/admin/news/999999', undefined, newsForm({ title: 'x', body: 'y' }))).status, 404);
+  await mail.drain();
+  assert.ok(!mail.sent.some((m) => m.kind === 'news'), 'edits do not email anyone');
 
   // An active member sees both
   const { m } = await activeMember(admin, 'investor', 'News Reader');

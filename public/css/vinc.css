@@ -547,6 +547,8 @@ dialog.drawer[open] { animation: vg-drawer-in var(--dur-4) var(--ease-out); }
 .np-t span { font-size: var(--t-small); color: var(--muted); }
 .drop.drop-sm { padding: 16px 14px; }
 .drop.drop-sm svg { width: 26px; height: 26px; }
+.news-editing { margin: -4px 0 14px; padding: 10px 12px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--teal) 10%, var(--card-2)); border: 1px solid color-mix(in srgb, var(--teal) 30%, var(--line)); font-size: .88rem; color: var(--ink-2); }
+.news-pick + .news-pick { margin-top: 8px; }
 .news-pick { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card-2); }
 .news-pick video { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; background: #000; }
 .news-pick img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; }
