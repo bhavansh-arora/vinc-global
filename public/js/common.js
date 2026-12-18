@@ -23,6 +23,26 @@
     return data;
   };
 
+  // A multipart POST that reports upload progress (0–100) — for large files such as news videos.
+  VG.upload = function (path, form, onProgress) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', path);
+      x.withCredentials = true;
+      x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100))); };
+      x.onload = () => {
+        let data = null;
+        try { data = JSON.parse(x.responseText); } catch { /* not JSON */ }
+        if (x.status >= 200 && x.status < 300) return resolve(data);
+        const busy = [502, 503, 504].includes(x.status);
+        const err = new Error((data && data.error) || (x.status === 413 ? 'The file is too large for the server.' : busy ? 'The server is restarting or busy. Please wait a few seconds and try again.' : `Request failed (${x.status}).`));
+        err.status = x.status; err.data = data; reject(err);
+      };
+      x.onerror = () => reject(new Error('The upload was interrupted. Check your connection and try again.'));
+      x.send(form);
+    });
+  };
+
   // ---------- Formatting ----------
   VG.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   VG.initials = (name) => (String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
@@ -46,10 +66,13 @@
     if (s < 86400 * 30) return Math.round(s / 86400) + ' d ago';
     return VG.date(t);
   };
-  // The PDF or image published with a news post (admin, members and the public site share this).
+  // The PDF, image or video published with a news post (admin, members and the public site share this).
   VG.newsFile = function (n) {
     if (!n.has_file) return '';
     const src = `/api/auth/news/${n.id}/file`;
+    if (/^video\//.test(n.file_mime || '')) {
+      return `<div class="news-video"><video controls playsinline preload="metadata" controlslist="nodownload" disablepictureinpicture src="${src}" aria-label="${VG.esc(n.title)}"></video></div>`;
+    }
     if (/^image\//.test(n.file_mime || '')) {
       return `<button type="button" class="news-media" data-news-file="${n.id}" aria-label="Open the image: ${VG.esc(n.file_name || n.title)}"><img src="${src}" alt="${VG.esc(n.title)}" loading="lazy" draggable="false"></button>`;
     }
@@ -57,6 +80,8 @@
       <span class="np-t"><b>${VG.esc(n.file_name || 'Attachment.pdf')}</b><span>${VG.size(n.file_size)}${n.file_size ? ' · ' : ''}View PDF</span></span></button>`;
   };
   VG.bindNewsFiles = function (root, list) {
+    // Videos play in place; no right-click "Save video as".
+    root.querySelectorAll('.news-video video').forEach((v) => v.addEventListener('contextmenu', (e) => e.preventDefault()));
     root.querySelectorAll('[data-news-file]').forEach((b) => b.addEventListener('click', () => {
       const n = list.find((x) => String(x.id) === b.dataset.newsFile);
       if (!n) return;
@@ -333,6 +358,7 @@
     const r = await VG.api('/api/auth/me');
     VG.me = r.user; VG.settings = r.settings;
     if (r.settings && r.settings.currency) VG.currency = r.settings.currency;
+    if (r.settings && r.settings.max_upload_mb) { VG.maxUploadMb = r.settings.max_upload_mb; VG.videoMaxMb = r.settings.news_video_max_mb; }
     return r;
   };
   VG.logout = async function () {

@@ -408,13 +408,13 @@ r.delete('/observers/:id', (req, res) => {
 const NEWS_COLS = () => require('./routes-auth').NEWS_COLS;
 const yes = (v) => v === true || v === 1 || ['1', 'true', 'on', 'yes'].includes(String(v).toLowerCase());
 r.get('/news', (_req, res) => res.json(db.prepare(`SELECT ${NEWS_COLS()} FROM news ORDER BY pinned DESC, created_at DESC`).all()));
-// A post can carry one PDF or image (field "file"), sent as multipart; plain JSON posts still work.
+// A post can carry one PDF, image or video (field "file"), sent as multipart; plain JSON posts still work.
 r.post('/news', up.single('news'), (req, res) => {
   const title = str(req.body.title, 200), body = str(req.body.body, 8000);
   const f = req.file;
   if (!title || (!body && !f)) {
     if (f) up.removeStored(f.filename);
-    return res.status(400).json({ error: 'Add a headline and the news text (or attach a PDF or image).' });
+    return res.status(400).json({ error: 'Add a headline and the news text (or attach a PDF, image or video).' });
   }
   const vis = req.body.visibility === 'public' ? 'public' : 'members';
   const info = db.prepare('INSERT INTO news (title, body, tag, visibility, pinned, created_at, file_stored, file_name, file_mime, file_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

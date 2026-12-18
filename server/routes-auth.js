@@ -19,7 +19,8 @@ function passwordProblem(p) {
 
 function publicSettings() {
   const s = getSettings();
-  return { company_name: s.company_name, founder_name: s.founder_name, currency: s.currency, contact_email: s.contact_email, temp_access_hours: Number(s.temp_access_hours) || 72 };
+  return { company_name: s.company_name, founder_name: s.founder_name, currency: s.currency, contact_email: s.contact_email, temp_access_hours: Number(s.temp_access_hours) || 72,
+    max_upload_mb: require('./uploads').MAX_MB, news_video_max_mb: require('./uploads').VIDEO_MAX_MB };
 }
 
 r.get('/settings', (_req, res) => res.json(publicSettings()));
@@ -37,14 +38,15 @@ r.get('/news/:id/file', (req, res) => {
   const ok = n && n.file_stored && (n.visibility === 'public' || (req.user && (req.user.role === 'admin' || A.accessState(req.user) === 'active')));
   if (!ok) return res.status(404).json({ error: 'Not found.' });
   const fs = require('node:fs');
-  const p = require('./uploads').storedPath(n.file_stored);
+  const p = require('node:path').resolve(require('./uploads').storedPath(n.file_stored));
   if (!fs.existsSync(p)) return res.status(404).json({ error: 'File missing on the server.' });
   const safe = (n.file_name || 'attachment').replace(/[^\w.\- ]+/g, '_');
   res.setHeader('Content-Type', n.file_mime || 'application/octet-stream');
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `inline; filename="${safe}"`);
-  fs.createReadStream(p).pipe(res);
+  // sendFile answers byte-range requests, which video players use to stream and seek.
+  res.sendFile(p, { cacheControl: false, lastModified: false }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 r.get('/me', (req, res) => res.json({ user: A.publicUser(req.user), settings: publicSettings() }));

@@ -778,8 +778,8 @@
             <label class="field"><span>Show to</span><select class="input" name="visibility"><option value="members">Members only</option><option value="public">Members and the public site</option></select></label>
           </div>
           <label class="field"><span>Update</span><textarea class="input" name="body" maxlength="8000" style="min-height:150px"></textarea></label>
-          <div class="field"><span class="field-label">Attach a PDF or image <span class="hint">optional</span></span>
-            <label class="drop drop-sm" id="news-drop">${VG.icon.upload}<b>Drop a PDF or image here, or click to choose</b><span class="muted small">PDF, JPG, PNG or WebP · up to 25 MB</span><span class="file-name"></span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"></label>
+          <div class="field"><span class="field-label">Attach a PDF, image or video <span class="hint">optional</span></span>
+            <label class="drop drop-sm" id="news-drop">${VG.icon.upload}<b>Drop a PDF, image or video here, or click to choose</b><span class="muted small">PDF, JPG, PNG or WebP up to ${VG.esc(String(VG.maxUploadMb || 25))} MB · MP4, MOV or WebM video up to ${VG.esc(String(VG.videoMaxMb || 200))} MB</span><span class="file-name"></span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.mp4,.m4v,.mov,.webm,application/pdf,image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"></label>
             <div class="news-pick" id="news-pick" hidden></div></div>
           <label class="check" style="margin-bottom:8px"><input type="checkbox" name="pinned" value="1"> Pin to the top</label>
           <label class="check" style="margin-bottom:14px;display:flex"><input type="checkbox" name="notify" value="1" checked> Email members and observers about this update</label>
@@ -797,8 +797,9 @@
       if (pickUrl) { URL.revokeObjectURL(pickUrl); pickUrl = null; }
       if (!file) { box.hidden = true; box.innerHTML = ''; newsDrop.hidden = false; newsDrop.querySelector('.file-name').textContent = ''; return; }
       const isImg = /^image\//.test(file.type);
-      if (isImg) pickUrl = URL.createObjectURL(file);
-      box.innerHTML = `${isImg ? `<img src="${pickUrl}" alt="">` : '<span class="kind pdf" style="width:36px;height:42px;font-size:.58rem;padding-bottom:5px">PDF</span>'}
+      const isVid = /^video\//.test(file.type) || /\.(mp4|m4v|mov|webm)$/i.test(file.name);
+      if (isImg || isVid) pickUrl = URL.createObjectURL(file);
+      box.innerHTML = `${isImg ? `<img src="${pickUrl}" alt="">` : isVid ? `<video src="${pickUrl}" muted playsinline preload="metadata"></video>` : '<span class="kind pdf" style="width:36px;height:42px;font-size:.58rem;padding-bottom:5px">PDF</span>'}
         <span class="np-t"><b>${VG.esc(file.name)}</b><span>${VG.size(file.size)} · will be published with the post</span></span>
         <button type="button" class="btn btn-soft btn-xs" id="news-unpick">Remove</button>`;
       box.hidden = false;
@@ -811,14 +812,18 @@
       const form = e.currentTarget;
       const fd = new FormData(form);
       $('#news-err').textContent = '';
-      if (!String(fd.get('body') || '').trim() && !newsInput.files.length) { $('#news-err').textContent = 'Write the update, or attach a PDF or image.'; return; }
+      if (!String(fd.get('body') || '').trim() && !newsInput.files.length) { $('#news-err').textContent = 'Write the update, or attach a PDF, image or video.'; return; }
       fd.set('pinned', fd.get('pinned') ? '1' : '0');
       fd.set('notify', fd.get('notify') ? '1' : '0');
       if (!newsInput.files.length) fd.delete('file');
       await VG.busy(form.querySelector('[type=submit]'), async () => {
         try {
-          const n = await VG.api('/api/admin/news', { method: 'POST', form: fd });
-          VG.toast(n.has_file ? `Published with ${/^image\//.test(n.file_mime) ? 'the image' : 'the PDF'}.` : 'Published.', 'ok');
+          const btn = form.querySelector('[type=submit]');
+          const big = newsInput.files.length && newsInput.files[0].size > 2 * 1024 * 1024;
+          let n;
+          try { n = big ? await VG.upload('/api/admin/news', fd, (p) => { btn.lastChild.textContent = ` Uploading ${p}%`; }) : await VG.api('/api/admin/news', { method: 'POST', form: fd }); }
+          finally { btn.lastChild.textContent = ' Publish'; }
+          VG.toast(n.has_file ? `Published with ${/^image\//.test(n.file_mime) ? 'the image' : /^video\//.test(n.file_mime) ? 'the video' : 'the PDF'}.` : 'Published.', 'ok');
           form.reset(); newsInput.value = ''; showPick(); paintNews(); loadStats();
         } catch (ex) { $('#news-err').textContent = ex.message; }
       });

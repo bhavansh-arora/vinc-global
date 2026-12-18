@@ -12,7 +12,7 @@ It uses the same look as [vinc-lab.com](https://vinc-lab.com) and [lms.vinc-lab.
 - **ID requests**: people who filled in **Request a VINC ID** on the website. **Generate ID & email it** creates their ID and emails it with a sign-up link.
 - **Approvals**: approve a **temporary** window (72 hours by default; you can set custom hours) or **permanent** access, or reject.
 - **Documents**: choose **Upload PDF**, **Upload Excel** or **Add a link**. Each item opens view-only in a panel on the same page, with a **Close** button at the top. You can share an item with all members or with one member.
-- **News**: publish to members only, or to the public landing page as well. Posts can be pinned and can carry one PDF or image (JPG, PNG or WebP), which opens in the view-only viewer.
+- **News**: publish to members only, or to the public landing page as well. Posts can be pinned and can carry one PDF or image (JPG, PNG or WebP, up to `MAX_UPLOAD_MB`), which opens in the view-only viewer, or one video (MP4, MOV or WebM, up to `NEWS_VIDEO_MAX_MB`, 200 MB by default), which plays inside the post. For videos that play everywhere, upload MP4 (H.264); iPhone clips recorded in HEVC may not play in every browser.
 - **KYC review**: view each uploaded file, then verify it or reject it with a note.
 - **Investments**: record each investment and upload share certificates.
 - **Share price**: publish the actual price (the live price members see) and projected prices.

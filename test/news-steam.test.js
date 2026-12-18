@@ -84,6 +84,26 @@ test('news can carry a PDF or an image, with the right visibility', async () => 
   assert.equal(img.headers.get('cache-control'), 'no-store, private');
   assert.equal((await anon('GET', `/api/auth/news/${p1.body.id}/file`)).status, 404);
 
+  // A video: MP4 and MOV are accepted (checked by contents), streamed with byte ranges so players can seek
+  const MP4 = Buffer.concat([Buffer.from('0000001c6674797069736f6d0000020069736f6d69736f32', 'hex'), Buffer.alloc(4000, 7)]);
+  const v = await admin('POST', '/api/admin/news', undefined, newsForm({ title: 'Lab tour', body: 'Walk through the lab.', visibility: 'public', notify: '0' }, MP4, 'tour.mp4', 'video/mp4'));
+  assert.equal(v.status, 200, JSON.stringify(v.body));
+  assert.equal(v.body.file_mime, 'video/mp4');
+  const mov = await admin('POST', '/api/admin/news', undefined, newsForm({ title: 'Phone clip', body: '', visibility: 'members', notify: '0' }, MP4, 'clip.MOV', 'video/quicktime'));
+  assert.equal(mov.body.file_mime, 'video/mp4', 'MOV is served as MP4 so browsers play it');
+  assert.equal((await admin('POST', '/api/admin/news', undefined, newsForm({ title: 'Fake video', body: 'x' }, Buffer.from('not a video at all'), 'x.mp4', 'video/mp4'))).status, 400);
+  const full = await fetch(`${base}/api/auth/news/${v.body.id}/file`);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('content-type'), 'video/mp4');
+  assert.equal(full.headers.get('accept-ranges'), 'bytes');
+  assert.equal((await full.arrayBuffer()).byteLength, MP4.length);
+  const part = await fetch(`${base}/api/auth/news/${v.body.id}/file`, { headers: { Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 0-99/${MP4.length}`);
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+  assert.equal(part.headers.get('cache-control'), 'no-store, private');
+  await admin('DELETE', `/api/admin/news/${v.body.id}`); await admin('DELETE', `/api/admin/news/${mov.body.id}`);
+
   // An active member sees both
   const { m } = await activeMember(admin, 'investor', 'News Reader');
   const ov = await m('GET', '/api/member/overview');

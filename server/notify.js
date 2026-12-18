@@ -106,7 +106,7 @@ function newsPublished(n) {
     mail.send({
       to: u.email, kind: 'news', subject: `VINC update: ${n.title}`,
       title: n.title, greeting: `Hello ${first(u)},`,
-      lines: [...n.body.split(/\n{2,}/).slice(0, 6), ...(n.file_stored ? [`This update includes ${n.file_mime === 'application/pdf' ? 'a PDF' : 'an image'}: open it in the portal.`] : [])],
+      lines: [...n.body.split(/\n{2,}/).slice(0, 6), ...(n.file_stored ? [`This update includes ${n.file_mime === 'application/pdf' ? 'a PDF' : /^video\//.test(n.file_mime || '') ? 'a video' : 'an image'}: open it in the portal.`] : [])],
       button: { text: 'Read in VINC Global', path: u.role === 'observer' ? '/cs#news' : '/advisor#news' },
       footer: `You get these because you are a VINC Global ${u.role === 'observer' ? 'observer' : 'member'}. Turn off update emails under Account in the portal.`,
     });

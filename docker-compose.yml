@@ -15,6 +15,7 @@ services:
       TRUST_PROXY: "1"
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Vinc@2026}   # only used the very first time
       MAX_UPLOAD_MB: "25"
+      NEWS_VIDEO_MAX_MB: "200"
     ports:
       - "127.0.0.1:${VG_PORT:-3010}:3000"
     volumes:

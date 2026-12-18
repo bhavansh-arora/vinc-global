@@ -537,6 +537,8 @@ dialog.drawer[open] { animation: vg-drawer-in var(--dur-4) var(--ease-out); }
 .news-media img { display: block; width: 100%; max-height: 380px; object-fit: cover; transition: transform var(--dur-3) var(--ease-out); }
 .news-media:hover img { transform: scale(1.02); }
 .news-media:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.news-video { margin: 6px 0 2px; width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: #000; }
+.news-video video { display: block; width: 100%; max-height: 420px; background: #000; }
 .news-pdf { display: flex; align-items: center; gap: 12px; margin: 6px 0 2px; padding: 10px 14px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card-2); color: var(--ink); text-align: left; cursor: pointer; max-width: 460px; font: inherit; transition: border-color var(--dur-2) ease, transform var(--dur-2) var(--ease-out); }
 .news-pdf:hover { border-color: var(--rust); transform: translateY(-1px); }
 .news-pdf:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
@@ -546,6 +548,7 @@ dialog.drawer[open] { animation: vg-drawer-in var(--dur-4) var(--ease-out); }
 .drop.drop-sm { padding: 16px 14px; }
 .drop.drop-sm svg { width: 26px; height: 26px; }
 .news-pick { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card-2); }
+.news-pick video { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; background: #000; }
 .news-pick img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; }
 .news-pick .np-t { flex: 1; }
 .field-label { display: block; font-weight: 700; font-size: var(--t-small); }

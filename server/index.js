@@ -119,6 +119,8 @@ app.use((err, _req, res, _next) => {
 
 const PORT = Number(process.env.PORT || 3000);
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`VINC Global portal running on http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => console.log(`VINC Global portal running on http://localhost:${PORT}`));
+  // A news video can take a while to upload; Node's default cuts a request off after 5 minutes.
+  server.requestTimeout = 30 * 60 * 1000;
 }
 module.exports = app;
