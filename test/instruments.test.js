@@ -366,3 +366,25 @@ test('the Member Loan Agreement asks for the loan amount, tenure and bank accoun
   assert.equal(JSON.parse(db.prepare('SELECT company_fields FROM agreements WHERE id = ?').get(ag2.id).company_fields).disburse_days, '7');
   await admin('PUT', '/api/admin/agreements/company', { auto: false });
 });
+
+test('Investor Term Sheet v3 has measured positions and its own ticket sizes', () => {
+  const V3 = 'e908153f8dba8940ac6e76f68bd3e0e30f8a9cb5abdd81627c9a9d1405fc49d8';
+  const V2 = '0c151c63f32810d6744a404e7549cd5d6cf3baa3ab691d9438e2b5371b523c63';
+  const v3 = AGM.KINDS.term_sheet.layouts[V3];
+  assert.ok(v3, 'the v3 file is recognised, so no blank set-up is needed');
+  assert.equal(v3.pages, 14);
+  assert.ok(AGM.measuredFields({ kind: 'term_sheet', sha256: V3 }));
+  const keys = v3.fields.map((f) => f.key);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.deepEqual(keys.sort(), AGM.KINDS.term_sheet.layouts[V2].fields.map((f) => f.key).sort(), 'every blank of the earlier version is placed');
+  for (const f of v3.fields) {
+    assert.ok([1, 14].includes(f.page), f.key);
+    assert.ok(f.x > 50 && f.x + f.w < 545 && f.line > 100 && f.line < 790, `${f.key} is on the page`);
+  }
+  // The signature block is on page 14, the details on page 1
+  assert.equal(v3.fields.find((f) => f.key === 'member_sig').page, 14);
+  assert.equal(v3.fields.find((f) => f.key === 'name').page, 1);
+  // Ticket sizes follow the file: v3 has the new amounts, earlier files keep theirs
+  assert.deepEqual(AGM.ticketsFor({ kind: 'term_sheet', sha256: V3 }), { 1: 'Option 1: Rs. 6,16,000', 2: 'Option 2: Rs. 11,99,660' });
+  assert.equal(AGM.ticketsFor({ kind: 'term_sheet', sha256: V2 })[2], 'Option 2: Rs. 12,00,000');
+});

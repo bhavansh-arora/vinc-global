@@ -191,7 +191,7 @@
     const f = a.fields || {};
     if (a.kind === 'custom') return Object.entries(f).filter(([, v]) => v).map(([k, v]) => `<tr><th>${VG.esc((labels && labels[k]) || k)}</th><td>${VG.esc(v)}</td></tr>`).join('');
     const val = { ...f, relation: f.relation_type ? `${f.relation_type} ${f.relation_name}` : '', address: [f.address1, f.address2].filter(Boolean).join(', '),
-      residence: f.residence ? (f.residence === 'resident' ? 'Resident Indian' : 'Non-Resident') : '', ticket: f.ticket ? (f.ticket === '2' ? 'Option 2 · Rs. 12,00,000' : 'Option 1 · Rs. 6,00,000') : '',
+      residence: f.residence ? (f.residence === 'resident' ? 'Resident Indian' : 'Non-Resident') : '', ticket: f.ticket ? (a.ticket_label ? a.ticket_label.replace(/^(Option \d+):\s*/, '$1 · ') : (f.ticket === '2' ? 'Option 2 · Rs. 12,00,000' : 'Option 1 · Rs. 6,00,000')) : '',
       loan: f.loan_amount ? `Rs. ${Number(f.loan_amount).toLocaleString('en-IN')}` : '', tenure: f.tenure ? `${f.tenure} months` : '',
       bank: f.bank_account ? `${f.bank_holder}, ${f.bank_name}, A/c ${f.bank_account}, IFSC ${f.bank_ifsc}` : '' };
     return FIELD_LABELS.filter(([k]) => val[k]).map(([k, l]) => `<tr><th>${l}</th><td>${VG.esc(val[k])}</td></tr>`).join('');

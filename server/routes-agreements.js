@@ -114,7 +114,7 @@ member.get('/:id', (req, res) => {
   res.json({
     agreement: AG.publicAgreement(ag),
     spec: { title: AG.titleOf(ag), pages: tpl.pages, custom: AG.blanksMode(ag), fields: AG.fieldsOf(ag) },
-    prefill, tickets: AG.TICKETS, consent: AG.CONSENT,
+    prefill, tickets: AG.ticketsFor(ag), consent: AG.CONSENT,
     company: { signer: `${cs.signer_name}, ${cs.signer_title}` },
   });
 });

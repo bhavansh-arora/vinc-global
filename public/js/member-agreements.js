@@ -180,7 +180,7 @@
               <button type="button" data-v="resident">Resident Indian</button><button type="button" data-v="nonresident">Non-Resident</button></div>
               <span class="hint">The other one is struck out on the document.</span></div>
             <div class="field"><span>Ticket size</span><div class="choice-row col" data-choice="ticket">
-              <button type="button" data-v="1"><b>Option 1</b> · Rs. 6,00,000</button><button type="button" data-v="2"><b>Option 2</b> · Rs. 12,00,000</button></div></div>` : ''}
+              ${['1', '2'].map((k) => `<button type="button" data-v="${k}"><b>Option ${k}</b> · ${VG.esc(String(d.tickets[k] || '').replace(/^Option \d+:\s*/, ''))}</button>`).join('')}</div></div>` : ''}
           ${isLoan ? `<label class="field"><span>Folio no. / number of equity shares held</span><input class="input" data-k="folio" maxlength="60" placeholder="e.g. Folio 0042 / 1,558 shares"></label>
             <div class="form-row">
               <label class="field"><span>Loan amount (Rs.)</span><input class="input mono" data-k="loan_amount" inputmode="numeric" maxlength="15" placeholder="500000"><span class="hint" id="loan-words"></span></label>

@@ -107,6 +107,30 @@ KINDS.term_sheet.layouts['0c151c63f32810d6744a404e7549cd5d6cf3baa3ab691d9438e2b5
   return { ...f, page: 15, line: moved[f.key] };
 }) };
 
+// Investor Term Sheet (Pre-Seed, v3, 14 pages; exported from Word). Measured with pdftotext against the version
+// above: every page-1 blank sits within 0.4 pt of it, so those fields move by the measured difference; the
+// signature blocks are on page 14, 66.5-66.7 pt higher than on page 15 before. The ticket sizes changed to
+// Rs. 6,16,000 and Rs. 11,99,660, so this file carries its own ticket labels.
+{
+  const v2 = KINDS.term_sheet.layouts['0c151c63f32810d6744a404e7549cd5d6cf3baa3ab691d9438e2b5371b523c63'].fields;
+  // [dx, dy] per field, from the underscore lines, words and boxes in both files.
+  const shift = {
+    date_day: [0.2, 0.1], date_month: [0, 0], date_year: [0.3, 0],
+    name: [0.3, -0.2], relation: [0.3, 0.1], address1: [0.3, 0], address2: [0.3, 0.1], pan: [0.3, 0.2], email: [0.3, 0.1], phone: [0.3, 0.1],
+    strike_resident: [0.4, 0.2], strike_nonresident: [0.3, 0.1], tick_1: [0.2, -0.3], tick_2: [0.2, -0.2],
+    company_sig: [0, -66.5], company_date: [0, -66.7], company_place: [0, -66.5],
+    member_sig: [0.3, -66.7], member_name: [0.3, -66.7], ticket_chosen: [0.3, -66.7], member_date: [0.3, -66.7], member_place: [0.3, -66.5],
+  };
+  KINDS.term_sheet.layouts.e908153f8dba8940ac6e76f68bd3e0e30f8a9cb5abdd81627c9a9d1405fc49d8 = {
+    pages: 14,
+    tickets: { 1: 'Option 1: Rs. 6,16,000', 2: 'Option 2: Rs. 11,99,660' },
+    fields: v2.map((f) => {
+      const [dx, dy] = shift[f.key];
+      return { ...f, page: f.page === 1 ? 1 : 14, x: +(f.x + dx).toFixed(1), line: +(f.line + dy).toFixed(1) };
+    }),
+  };
+}
+
 // Member Loan Agreement (member / shareholder, 2026, 13 pages). The lender enters the loan amount and the tenure
 // once; every place they appear is filled, with the words written out. Two terms are the company's (the date of
 // the special resolution and the disbursement period): it fills them in when it countersigns. Schedule 1 takes the
@@ -166,6 +190,12 @@ const kindsFor = (user) => reqsFor(user).flatMap(expand);
 const kindsForRole = (role) => (ROLE_REQS[role] || ROLE_REQS.advisor).flatMap(expand);
 const groupOf = (kind) => (KINDS[kind] && KINDS[kind].group) || null;
 const TICKETS = { 1: 'Option 1: Rs. 6,00,000', 2: 'Option 2: Rs. 12,00,000' };
+/** The ticket sizes printed on this agreement's file: a layout may carry its own; the first versions use TICKETS. */
+function ticketsFor(agOrTpl) {
+  const t = agOrTpl && tplOf(agOrTpl);
+  const layout = t && KINDS[t.kind] && KINDS[t.kind].layouts && KINDS[t.kind].layouts[t.sha256];
+  return (layout && layout.tickets) || TICKETS;
+}
 const CONSENT = 'I have read this document in full. I agree to fill it in and sign it electronically, and I accept that my electronic signature is as binding as a handwritten one. I understand that VINC Global records the date and time, the place I enter, my IP address and device, and my location if I choose to share it.';
 
 // Custom agreements: every underscore blank found in the PDF gets one of these modes, chosen by the admin.
@@ -426,7 +456,7 @@ function values(ag, opts = {}) {
     name: f.name, relation: f.relation_type && f.relation_name ? `${f.relation_type} ${f.relation_name}` : '',
     member_name: memberName, member_place: ag.member_place,
     member_date: ag.member_signed_at ? istDateTime(ag.member_signed_at) : '',
-    ticket_chosen: TICKETS[f.ticket] || '',
+    ticket_chosen: ticketsFor(ag)[f.ticket] || '',
     loan_amount: f.loan_amount ? inr(Number(f.loan_amount)) : '',
     loan_amount_words: f.loan_amount ? inWords(Number(f.loan_amount)) : '',
     tenure: f.tenure || '', tenure_words: f.tenure ? inWords(Number(f.tenure)).toLowerCase() : '',
@@ -869,6 +899,7 @@ function publicAgreement(ag, { admin = false } = {}) {
     updating: ag.status === 'pending' && !isReady(templateOf(ag)),
     joint: jointInfo(ag),
     fields: ag.fields ? JSON.parse(ag.fields) : null,
+    ticket_label: ag.kind === 'term_sheet' && ag.fields && JSON.parse(ag.fields).ticket ? ticketsFor(ag)[JSON.parse(ag.fields).ticket] || null : null,
     member_signed_at: ag.member_signed_at, member_place: ag.member_place,
     company_signed_at: ag.company_signed_at, company_place: ag.company_place, company_signer: ag.company_signer, company_method: ag.company_method,
     executed: ag.status === 'executed', executed_sha256: ag.executed_sha256, void_reason: ag.void_reason, created_at: ag.created_at,
@@ -879,7 +910,7 @@ function publicAgreement(ag, { admin = false } = {}) {
 
 module.exports = {
   KINDS, GROUPS, MODES, TICKETS, CONSENT, NOT_NEEDED, kindsForRole, kindsFor, reqsFor, expand, groupOf, chosenIn, closeSiblings, describe,
-  jointRows, jointComplete, jointInfo, createJoint, usesBlanks, needsBlanks, measuredFields, inWords, inr, companyInputs, companyDefaults, blanksMode, isReady, readyTemplate, prepareStandard, suggestBlanks, validateFields, decodeSignature, saveFile, filePath, sha256, SAFE,
+  ticketsFor, jointRows, jointComplete, jointInfo, createJoint, usesBlanks, needsBlanks, measuredFields, inWords, inr, companyInputs, companyDefaults, blanksMode, isReady, readyTemplate, prepareStandard, suggestBlanks, validateFields, decodeSignature, saveFile, filePath, sha256, SAFE,
   detectBlanks, suggestMode, fieldsOf, titleOf, templateById,
   buildPdf, logEvent, activeTemplate, openAgreement, ensureFor, ensureRole, companySettings, execute, requiredDone, publicAgreement, istDateTime,
 };
