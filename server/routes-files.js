@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const express = require('express');
 const ExcelJS = require('exceljs');
+const { PDFDocument, StandardFonts, rgb, degrees } = require('pdf-lib');
 const { db } = require('./db');
 const A = require('./auth');
 const up = require('./uploads');
@@ -88,6 +89,84 @@ r.get('/chat/:id/sheet', async (req, res) => {
     res.json({ title: m.file_name, sheets });
   } catch (e) {
     res.status(422).json({ error: 'This sheet could not be read. Try saving it again as .xlsx.' });
+  }
+});
+
+// ---- Downloading a chat file: always a watermarked copy, carrying the downloader's ID and the date.
+const IST = (t) => new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' IST';
+// The standard PDF fonts only carry Latin-1 characters: anything else becomes "?".
+const latin = (s) => String(s || '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+function stampText(user) {
+  const now = Date.now();
+  return {
+    mark: `${user.uid} · CONFIDENTIAL · ${new Date(now).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
+    line: `Downloaded from VINC Global by ${latin(user.name || user.uid)} (${user.uid}) on ${IST(now)}. Confidential: do not share.`,
+  };
+}
+async function watermarkPdf(buf, user) {
+  const doc = await PDFDocument.load(buf);
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const small = await doc.embedFont(StandardFonts.Helvetica);
+  const { mark, line } = stampText(user);
+  const color = rgb(0.6, 0.36, 0.04);
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize();
+    const size = Math.max(10, Math.min(16, width / 40));
+    const step = font.widthOfTextAtSize(mark, size) + 60;
+    for (let y = -height * 0.3; y < height * 1.2; y += size * 7) {
+      for (let x = -width * 0.4; x < width * 1.2; x += step) page.drawText(mark, { x, y, size, font, color, opacity: 0.13, rotate: degrees(28) });
+    }
+    const fs8 = Math.max(6, Math.min(8, width / 75));
+    const tw = small.widthOfTextAtSize(line, fs8);
+    page.drawRectangle({ x: 0, y: 0, width, height: fs8 + 8, color: rgb(1, 1, 1), opacity: 0.85 });
+    page.drawText(line, { x: Math.max(8, (width - tw) / 2), y: 4, size: fs8, font: small, color: rgb(0.35, 0.25, 0.15) });
+  }
+  doc.setProducer('VINC Global');
+  doc.setSubject(line);
+  return Buffer.from(await doc.save());
+}
+async function watermarkSheet(storedName, originalName, user, tile) {
+  const wb = new ExcelJS.Workbook();
+  const p = up.storedPath(storedName);
+  if (/\.csv$/i.test(originalName || '')) await wb.csv.readFile(p); else await wb.xlsx.readFile(p);
+  const { mark, line } = stampText(user);
+  // The tiled picture behind the cells (made by the browser from the same text) shows on screen in Excel;
+  // the header and footer show when it is printed.
+  const img = tile ? wb.addImage({ base64: tile, extension: 'png' }) : null;
+  const hf = (s) => s.replace(/&/g, '&&');
+  wb.eachSheet((ws) => {
+    if (img !== null) ws.addBackgroundImage(img);
+    ws.headerFooter = { ...(ws.headerFooter || {}), oddHeader: `&C&8${hf(mark)}`, oddFooter: `&L&7${hf(line)}&R&7Page &P of &N`, evenHeader: `&C&8${hf(mark)}`, evenFooter: `&L&7${hf(line)}&R&7Page &P of &N` };
+  });
+  wb.creator = 'VINC Global';
+  wb.lastModifiedBy = user.uid;
+  wb.description = line;
+  wb.subject = mark;
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+const baseName = (n) => String(n || 'file').replace(/\.[^.]+$/, '').replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'file';
+r.post('/chat/:id/download', async (req, res) => {
+  const m = chatFile(req);
+  if (!m) return res.status(404).json({ error: 'Not found.' });
+  const p = up.storedPath(m.file_stored);
+  if (!fs.existsSync(p)) return res.status(404).json({ error: 'File missing on the server.' });
+  const send = (buf, type, name) => {
+    if (!isAdmin(req)) A.logAccess(req.user.id, 'downloaded_chat_file', m.file_name);
+    res.setHeader('Content-Type', type);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.end(buf);
+  };
+  try {
+    if (m.file_mime === 'application/pdf') return send(await watermarkPdf(fs.readFileSync(p), req.user), 'application/pdf', `${baseName(m.file_name)}.pdf`);
+    // Pictures are stamped in the browser (it draws the image and the watermark together); this sends the original to draw.
+    if (/^image\//.test(m.file_mime || '')) return send(fs.readFileSync(p), m.file_mime, `${baseName(m.file_name)}.png`);
+    const tile = typeof (req.body || {}).tile === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(req.body.tile) && req.body.tile.length < 400000 ? req.body.tile : null;
+    return send(await watermarkSheet(m.file_stored, m.file_name, req.user, tile), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${baseName(m.file_name)}.xlsx`);
+  } catch (e) {
+    const locked = /encrypt/i.test(String(e && e.message));
+    res.status(422).json({ error: locked ? 'This PDF is password-protected, so a watermarked copy cannot be made. View it in the portal instead.' : 'A watermarked copy of this file could not be made. View it in the portal instead.' });
   }
 });
 

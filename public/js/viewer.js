@@ -37,7 +37,7 @@
 
   function open(opts) {
     if (current) close(true);
-    const { kind, title = 'Document', src, url, sheetSrc, subtitle, action } = opts;
+    const { kind, title = 'Document', src, url, sheetSrc, subtitle, action, download } = opts;
     const who = VG.me ? VG.me.uid : '';
     const wmText = `${who} · CONFIDENTIAL · ${new Date().toLocaleDateString('en-IN')}`;
     const el = document.createElement('div');
@@ -50,7 +50,8 @@
         <div class="vt"><span class="kind ${kind === 'image' ? 'img' : kind}" style="width:34px;height:40px;font-size:.58rem;padding-bottom:4px">${KIND_LABEL[kind] || ''}</span>
           <div style="min-width:0"><b>${VG.esc(title)}</b>${subtitle ? `<div class="muted small" style="line-height:1.2">${VG.esc(subtitle)}</div>` : ''}</div></div>
         <div class="vtools"></div>
-        <span class="chip hide-sm" title="View only">${VG.icon.lock.replace('<svg', '<svg width="14" height="14"')} View only</span>
+        ${download ? `<button class="btn btn-soft btn-sm viewer-download" type="button" title="Downloads carry a watermark with your ID">${VG.icon.download.replace('<svg', '<svg width="16" height="16"')} <span class="hide-sm">Download</span></button>`
+          : `<span class="chip hide-sm" title="View only">${VG.icon.lock.replace('<svg', '<svg width="14" height="14"')} View only</span>`}
         ${action ? `<button class="btn btn-amber btn-sm viewer-action" type="button">${action.icon || ''} ${VG.esc(action.label)}</button>` : ''}
         <button class="viewer-close" type="button">${VG.icon.x}<span>Close</span></button>
       </div>
@@ -60,6 +61,10 @@
     const tools = el.querySelector('.vtools');
     el.querySelector('.viewer-close').addEventListener('click', () => close());
     if (action) el.querySelector('.viewer-action').addEventListener('click', () => { close(true); action.onClick(); });
+    if (download) {
+      const btn = el.querySelector('.viewer-download');
+      btn.addEventListener('click', () => VG.busy(btn, async () => { try { await download(); } catch (e) { VG.toast(e.message, 'bad'); } }));
+    }
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('dragstart', (e) => e.preventDefault());
@@ -283,8 +288,8 @@
     else if (d.kind === 'excel') open({ kind: 'excel', title: d.title, subtitle: d.description, sheetSrc: `/api/files/doc/${d.id}/sheet` });
     else open({ kind: 'link', title: d.title, subtitle: d.description, url: d.url, docId: d.id });
   };
-  VG.openStored = function (title, mime, src, subtitle) {
-    open({ kind: mime === 'application/pdf' ? 'pdf' : 'image', title, src, subtitle });
+  VG.openStored = function (title, mime, src, subtitle, extra = {}) {
+    open({ kind: mime === 'application/pdf' ? 'pdf' : 'image', title, src, subtitle, ...extra });
   };
-  VG.openSheet = function (title, sheetSrc, subtitle) { open({ kind: 'excel', title, sheetSrc, subtitle }); };
+  VG.openSheet = function (title, sheetSrc, subtitle, extra = {}) { open({ kind: 'excel', title, sheetSrc, subtitle, ...extra }); };
 })();

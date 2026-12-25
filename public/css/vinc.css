@@ -807,6 +807,10 @@ dialog.drawer[open] { animation: vg-drawer-in var(--dur-4) var(--ease-out); }
 .tpl { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1.5px dashed var(--line); border-radius: var(--radius-sm); background: var(--card-2); flex-wrap: wrap; }
 .tpl.ok { border-style: solid; }
 .tpl-main { flex: 1 1 240px; min-width: 0; }
+/* Long "Required: …" labels wrap inside the card instead of pushing it wider than its column. */
+.tpl-main .chip { white-space: normal; display: inline-block; max-width: 100%; line-height: 1.45; border-radius: 10px; overflow-wrap: anywhere; }
+.tpl-main .muted { overflow-wrap: anywhere; }
+.tpl-group .grid > *, .card > .grid > .tpl { min-width: 0; }
 .tpl > .btn-row { flex: 1 1 100%; justify-content: flex-end; }
 .tpl > .kind { align-self: flex-start; }
 .tpl.busy { opacity: .6; pointer-events: none; }

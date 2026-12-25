@@ -29,7 +29,7 @@
     chats: ['Questions & answers', 'Answer “Ask the Founder” questions as the founder'],
     settings: ['Settings', 'Portal settings and your password'],
   };
-  const LOG_LABELS = { login: 'Logged in', signup: 'Signed up', approved_temporary: 'Temporary access approved', approved_permanent: 'Permanent access approved', renewal_requested: 'Asked for access again', kyc_uploaded: 'Uploaded KYC', kyc_verified: 'KYC verified', kyc_rejected: 'KYC rejected', kyc_submitted: 'KYC reopened', viewed_document: 'Viewed', viewed_agreement: 'Viewed agreement', viewed_kyc: 'Viewed KYC', invoice_uploaded: 'Uploaded an invoice', invoice_approved: 'Invoice approved', invoice_paid: 'Invoice paid', invoice_rejected: 'Invoice returned', upgraded_to_advisor: 'Upgraded from observer to advisor', downloaded_certificate: 'Downloaded certificate', investment_recorded: 'Investment recorded', certificate_issued: 'Certificate issued', password_changed: 'Password changed', id_generated: 'ID generated', rejected: 'Sign-up rejected', revoked: 'Access revoked', reset: 'ID reset' };
+  const LOG_LABELS = { login: 'Logged in', signup: 'Signed up', approved_temporary: 'Temporary access approved', approved_permanent: 'Permanent access approved', renewal_requested: 'Asked for access again', kyc_uploaded: 'Uploaded KYC', kyc_verified: 'KYC verified', kyc_rejected: 'KYC rejected', kyc_submitted: 'KYC reopened', viewed_document: 'Viewed', viewed_agreement: 'Viewed agreement', viewed_kyc: 'Viewed KYC', downloaded_chat_file: 'Downloaded a chat file (watermarked)', invoice_uploaded: 'Uploaded an invoice', invoice_approved: 'Invoice approved', invoice_paid: 'Invoice paid', invoice_rejected: 'Invoice returned', upgraded_to_advisor: 'Upgraded from observer to advisor', downloaded_certificate: 'Downloaded certificate', investment_recorded: 'Investment recorded', certificate_issued: 'Certificate issued', password_changed: 'Password changed', id_generated: 'ID generated', rejected: 'Sign-up rejected', revoked: 'Access revoked', reset: 'ID reset' };
 
   let users = [];
   let stats = null;
@@ -40,6 +40,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     let me;
     try { me = (await VG.loadMe()).user; } catch { me = null; }
+    VG.me = me;
     if (!me) return location.replace('/login');
     if (me.role !== 'admin') return location.replace(me.role === 'viewer' || me.role === 'observer' ? '/cs' : '/advisor');
     $$('[data-ic]').forEach((el) => { el.outerHTML = VG.icon[el.dataset.ic] || ''; });
@@ -1274,7 +1275,7 @@
       let log;
       try { log = await VG.api(`/api/admin/viewers/${b.dataset.vwLog}/log`); } catch (e) { fail(e); return; }
       const v = list.find((x) => String(x.id) === b.dataset.vwLog);
-      const label = { login: 'Logged in', viewed_document: 'Viewed document', viewed_agreement: 'Viewed agreement', viewed_kyc: 'Viewed KYC', kyc_access_on: 'KYC access turned on', kyc_access_off: 'KYC access turned off', password_changed: 'Password changed', revoked: 'Access revoked', approved_permanent: 'Access restored', id_generated: 'Login created' };
+      const label = { login: 'Logged in', viewed_document: 'Viewed document', viewed_agreement: 'Viewed agreement', viewed_kyc: 'Viewed KYC', downloaded_chat_file: 'Downloaded a chat file (watermarked)', kyc_access_on: 'KYC access turned on', kyc_access_off: 'KYC access turned off', password_changed: 'Password changed', revoked: 'Access revoked', approved_permanent: 'Access restored', id_generated: 'Login created' };
       VG.confirm(log.length ? log.map((l) => `${VG.dateTime(l.at)} · ${label[l.action] || l.action}${l.detail ? ': ' + l.detail : ''}`).join('\n') : 'Nothing yet.', { title: `Activity: ${v ? v.name : ''}`, ok: 'Close' });
     }));
   }

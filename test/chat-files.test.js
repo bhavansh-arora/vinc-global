@@ -104,6 +104,28 @@ test('members and the founder can send files in Ask the Founder, seen only by th
   assert.equal((await m('GET', `/api/files/chat/${reply.body.id}/raw`)).status, 404, 'spreadsheets are shown as cells, never sent whole');
   assert.equal((await other('GET', `/api/files/chat/${reply.body.id}/sheet`)).status, 404);
 
+  // Downloads are watermarked copies carrying the downloader's ID
+  const dl = await m('POST', `/api/files/chat/${q.body.id}/download`, {});
+  assert.equal(dl.status, 200);
+  assert.match(dl.headers.get('content-disposition'), /^attachment; filename="deck\.pdf"/);
+  const { PDFDocument } = require('pdf-lib');
+  const stamped = await PDFDocument.load(dl.body);
+  assert.match(stamped.getSubject(), new RegExp(`Downloaded from VINC Global by Chat Sender \\(${user.uid}\\)`));
+  assert.ok(dl.body.length > PDF.length, 'the watermark is drawn into the file');
+  const xl = await m('POST', `/api/files/chat/${reply.body.id}/download`, { tile: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' });
+  assert.equal(xl.status, 200);
+  assert.match(xl.headers.get('content-disposition'), /filename="numbers\.xlsx"/, 'a CSV comes back as a watermarked workbook');
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(xl.body);
+  const ws = wb.worksheets[0];
+  assert.match(ws.headerFooter.oddHeader, new RegExp(`${user.uid} · CONFIDENTIAL`));
+  assert.match(wb.description, /Downloaded from VINC Global/);
+  assert.equal(ws.getRow(2).getCell(2).value, 1200, 'the data is intact');
+  assert.equal((await m('POST', `/api/files/chat/${img.body.id}/download`, {})).headers.get('content-type'), 'image/png');
+  assert.equal((await other('POST', `/api/files/chat/${q.body.id}/download`, {})).status, 404);
+  assert.equal((await admin('POST', `/api/files/chat/${q.body.id}/download`, {})).status, 200);
+  assert.ok(db.prepare("SELECT 1 FROM access_log WHERE user_id = ? AND action = 'downloaded_chat_file'").get(user.id), 'the download is recorded');
+
   // Deleting the member removes their chat files from the server
   const stored = db.prepare('SELECT file_stored FROM messages WHERE advisor_id = ? AND file_stored IS NOT NULL').all(user.id).map((r) => path.join(DATA, 'uploads', r.file_stored));
   assert.equal(stored.length, 3);

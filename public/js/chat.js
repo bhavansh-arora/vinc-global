@@ -11,11 +11,70 @@
     const src = `/api/files/chat/${m.id}/raw`;
     if (/^image\//.test(m.file_mime || '')) return `<button type="button" class="msg-img" data-chat-file="${m.id}" aria-label="Open ${VG.esc(m.file_name)}"><img src="${src}" alt="${VG.esc(m.file_name)}" loading="lazy" draggable="false"></button>`;
     const kind = isSheet(m) ? ['excel', 'XLS'] : ['pdf', 'PDF'];
-    return `<button type="button" class="msg-file" data-chat-file="${m.id}"><span class="kind ${kind[0]}">${kind[1]}</span><span class="mf-t"><b>${VG.esc(m.file_name)}</b><span>${VG.size(m.file_size)} · View</span></span></button>`;
+    return `<button type="button" class="msg-file" data-chat-file="${m.id}"><span class="kind ${kind[0]}">${kind[1]}</span><span class="mf-t"><b>${VG.esc(m.file_name)}</b><span>${VG.size(m.file_size)} · View or download</span></span></button>`;
   };
   VG.chatOpenFile = (m) => {
-    if (isSheet(m)) VG.openSheet(m.file_name, `/api/files/chat/${m.id}/sheet`, 'Shared in Ask the Founder');
-    else VG.openStored(m.file_name, m.file_mime, `/api/files/chat/${m.id}/raw`, 'Shared in Ask the Founder');
+    const extra = { download: () => VG.chatDownload(m) };
+    if (isSheet(m)) VG.openSheet(m.file_name, `/api/files/chat/${m.id}/sheet`, 'Shared in Ask the Founder · downloads are watermarked', extra);
+    else VG.openStored(m.file_name, m.file_mime, `/api/files/chat/${m.id}/raw`, 'Shared in Ask the Founder · downloads are watermarked', extra);
+  };
+
+  // ---- Watermarked downloads: the same text as on screen, "<ID> · CONFIDENTIAL · <date>", tiled across the file.
+  const markText = () => `${(VG.me && VG.me.uid) || 'VINC Global'} · CONFIDENTIAL · ${new Date().toLocaleDateString('en-IN')}`;
+  function tileText(ctx, w, h, text, size) {
+    ctx.save();
+    ctx.font = `600 ${size}px ui-monospace, "DM Mono", Menlo, monospace`;
+    ctx.fillStyle = 'rgba(154, 91, 10, 0.16)';
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-28 * Math.PI / 180);
+    const step = ctx.measureText(text).width + size * 4;
+    const reach = Math.hypot(w, h);
+    for (let y = -reach / 2; y < reach / 2; y += size * 6) for (let x = -reach / 2; x < reach / 2; x += step) ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+  // A small transparent picture of the watermark, tiled behind the cells of a downloaded spreadsheet.
+  function sheetTile() {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+    tileText(c.getContext('2d'), c.width, c.height, markText(), 20);
+    return c.toDataURL('image/png');
+  }
+  async function stampImage(blob) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('The picture could not be read.')); i.src = url; });
+      const scale = Math.min(1, 4000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+      const band = Math.max(18, Math.round(w / 60));
+      const c = document.createElement('canvas'); c.width = w; c.height = h + band;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h + band);
+      ctx.drawImage(img, 0, 0, w, h);
+      tileText(ctx, w, h, markText(), Math.max(14, Math.round(w / 45)));
+      ctx.fillStyle = '#5a3f26';
+      ctx.font = `${Math.round(band * 0.55)}px system-ui, sans-serif`;
+      ctx.textBaseline = 'middle';
+      const who = VG.me ? `${VG.me.name || VG.me.uid} (${VG.me.uid})` : 'VINC Global';
+      ctx.fillText(`Downloaded from VINC Global by ${who} on ${new Date().toLocaleString('en-IN')}. Confidential: do not share.`, 8, h + band / 2, w - 16);
+      return await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function save(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  VG.chatDownload = async (m) => {
+    const res = await fetch(`/api/files/chat/${m.id}/download`, {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(isSheet(m) ? { tile: sheetTile() } : {}),
+    });
+    if (!res.ok) { let msg = 'The download failed.'; try { msg = (await res.json()).error || msg; } catch { /* not JSON */ } throw new Error(msg); }
+    const name = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || m.file_name;
+    let blob = await res.blob();
+    if (/^image\//.test(m.file_mime || '')) blob = await stampImage(blob);
+    save(blob, name);
+    VG.toast('Downloaded with a watermark carrying your ID.', 'ok');
   };
 
   // The composer's paperclip: pick one file, show it above the box, hand it to send(). Returns helpers.
