@@ -4,6 +4,76 @@
   'use strict';
   const VG = window.VG;
 
+  const isSheet = (m) => !/^(application\/pdf|image\/)/.test(m.file_mime || '');
+  // The file a message carries: a picture shows as a thumbnail, other files as a chip; both open in the viewer.
+  const attachment = (m) => {
+    if (!m.has_file) return '';
+    const src = `/api/files/chat/${m.id}/raw`;
+    if (/^image\//.test(m.file_mime || '')) return `<button type="button" class="msg-img" data-chat-file="${m.id}" aria-label="Open ${VG.esc(m.file_name)}"><img src="${src}" alt="${VG.esc(m.file_name)}" loading="lazy" draggable="false"></button>`;
+    const kind = isSheet(m) ? ['excel', 'XLS'] : ['pdf', 'PDF'];
+    return `<button type="button" class="msg-file" data-chat-file="${m.id}"><span class="kind ${kind[0]}">${kind[1]}</span><span class="mf-t"><b>${VG.esc(m.file_name)}</b><span>${VG.size(m.file_size)} · View</span></span></button>`;
+  };
+  VG.chatOpenFile = (m) => {
+    if (isSheet(m)) VG.openSheet(m.file_name, `/api/files/chat/${m.id}/sheet`, 'Shared in Ask the Founder');
+    else VG.openStored(m.file_name, m.file_mime, `/api/files/chat/${m.id}/raw`, 'Shared in Ask the Founder');
+  };
+
+  // The composer's paperclip: pick one file, show it above the box, hand it to send(). Returns helpers.
+  VG.chatAttach = function (form) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.hidden = true;
+    input.accept = '.pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xlsm,.csv,application/pdf,image/jpeg,image/png,image/webp';
+    const clip = document.createElement('button');
+    clip.type = 'button';
+    clip.className = 'clip';
+    clip.setAttribute('aria-label', 'Attach a file');
+    clip.title = 'Attach a PDF, image or spreadsheet';
+    clip.innerHTML = VG.icon.clip;
+    form.prepend(clip);
+    form.appendChild(input);
+    const chip = document.createElement('div');
+    chip.className = 'chat-pick';
+    chip.hidden = true;
+    form.parentNode.insertBefore(chip, form);
+    const max = (VG.maxUploadMb || 25) * 1024 * 1024;
+    const paint = () => {
+      const f = input.files[0];
+      chip.hidden = !f;
+      clip.classList.toggle('on', !!f);
+      chip.innerHTML = f ? `${VG.icon.clip.replace('<svg', '<svg width="15" height="15"')}<b>${VG.esc(f.name)}</b><span>${VG.size(f.size)}</span><button type="button" aria-label="Remove the file">${VG.icon.x.replace('<svg', '<svg width="14" height="14"')}</button>` : '';
+      if (f) chip.querySelector('button').addEventListener('click', () => { input.value = ''; paint(); });
+    };
+    const take = (file) => {
+      if (!file) return;
+      if (!/\.(pdf|jpe?g|png|webp|xlsx|xlsm|csv)$/i.test(file.name)) { VG.toast('Attach a PDF, an image (JPG, PNG, WebP) or a spreadsheet (XLSX, CSV).', 'bad'); return; }
+      if (file.size > max) { VG.toast(`Files can be up to ${VG.maxUploadMb || 25} MB.`, 'bad'); return; }
+      const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files; paint();
+    };
+    clip.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => take(input.files[0]));
+    // Drop a file on the conversation, or paste a screenshot into the box.
+    const zone = form.parentNode;
+    ['dragenter', 'dragover'].forEach((t) => zone.addEventListener(t, (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); zone.classList.add('drop-over'); } }));
+    ['dragleave', 'drop'].forEach((t) => zone.addEventListener(t, (e) => { if (t === 'drop' || e.target === zone) zone.classList.remove('drop-over'); }));
+    zone.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); take(e.dataTransfer.files[0]); } });
+    form.querySelector('textarea').addEventListener('paste', (e) => {
+      const f = [...(e.clipboardData ? e.clipboardData.files : [])][0];
+      if (f) { e.preventDefault(); take(f.name && f.name !== 'image.png' ? f : new File([f], `screenshot-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`, { type: f.type })); }
+    });
+    return {
+      file: () => input.files[0] || null,
+      clear: () => { input.value = ''; paint(); },
+      // The request body for a message: JSON for text only, a form when there is a file.
+      body: (text) => {
+        const f = input.files[0];
+        if (!f) return { body: { body: text } };
+        const fd = new FormData(); fd.append('body', text); fd.append('file', f);
+        return { method: 'POST', form: fd };
+      },
+    };
+  };
+
   VG.chatThread = function (log, msgs, mySide, { theirName = '' } = {}) {
     // Renders messages into `log`, adding day separators. Returns the last id rendered.
     let lastDay = log.dataset.lastDay || '';
@@ -21,8 +91,10 @@
         lastDay = day;
       }
       const el = document.createElement('div');
-      el.className = 'msg ' + (m.sender === mySide ? 'me' : 'them');
-      el.innerHTML = `${VG.esc(m.body)}<time>${m.sender !== mySide && theirName ? VG.esc(theirName) + ' · ' : ''}${VG.time(m.created_at)}</time>`;
+      el.className = 'msg ' + (m.sender === mySide ? 'me' : 'them') + (m.has_file ? ' has-file' : '');
+      el.innerHTML = `${attachment(m)}${m.body ? `<span class="msg-t">${VG.esc(m.body)}</span>` : ''}<time>${m.sender !== mySide && theirName ? VG.esc(theirName) + ' · ' : ''}${VG.time(m.created_at)}</time>`;
+      const fileBtn = el.querySelector('[data-chat-file]');
+      if (fileBtn) fileBtn.addEventListener('click', () => VG.chatOpenFile(m));
       log.appendChild(el);
       lastId = m.id;
     }
@@ -94,6 +166,7 @@
       const log = panel.querySelector('.chat-log');
       const form = panel.querySelector('form');
       const ta = panel.querySelector('textarea');
+      const attach = VG.chatAttach(form);
       panel.querySelector('.x').addEventListener('click', close);
       panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
       ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
@@ -139,13 +212,17 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const body = ta.value.trim();
-        if (!body) return;
+        if (!body && !attach.file()) return;
+        const send = form.querySelector('[type=submit]');
         ta.value = ''; ta.style.height = 'auto';
         try {
-          const m = await VG.api('/api/chat', { body: { body } });
+          send.disabled = true; send.classList.add('loading');
+          const m = await VG.api('/api/chat', attach.body(body));
+          attach.clear();
           lastId = VG.chatThread(log, [m], 'advisor', { theirName: founderName });
           scroll();
         } catch (ex) { VG.toast(ex.message, 'bad'); ta.value = body; }
+        finally { send.disabled = false; send.classList.remove('loading'); }
       });
     };
 

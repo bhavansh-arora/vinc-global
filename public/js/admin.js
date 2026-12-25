@@ -1115,6 +1115,7 @@
         <form class="chat-form"><textarea rows="1" placeholder="Reply to ${VG.esc(first)}…" maxlength="4000" aria-label="Reply"></textarea><button type="submit" aria-label="Send">${VG.icon.send}</button></form>`;
       $('[data-open-member]', th).addEventListener('click', () => openMember(id));
       const log = $('.chat-log', th), ta = $('textarea', th), form = $('form', th), quick = $('.quick', th);
+      const attach = VG.chatAttach(form);
       let lastId = 0;
       const showQuick = (empty) => {
         const picks = empty
@@ -1138,18 +1139,22 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const body = ta.value.trim();
-        if (!body) return;
+        if (!body && !attach.file()) return;
+        const send = form.querySelector('[type=submit]');
         ta.value = ''; ta.style.height = 'auto';
         try {
-          const m = await VG.api(`/api/admin/chats/${id}`, { body: { body } });
+          send.disabled = true; send.classList.add('loading');
+          const m = await VG.api(`/api/admin/chats/${id}`, attach.body(body));
+          attach.clear();
           lastId = VG.chatThread(log, [m], 'founder');
           log.scrollTop = log.scrollHeight;
           showQuick(false);
           const cv = convos.find((x) => x.id === id);
-          if (cv) Object.assign(cv, { last_body: body, last_sender: 'founder', last_at: Date.now(), needs_reply: false, unread: 0 });
+          if (cv) Object.assign(cv, { last_body: body || (m.has_file ? `📎 ${m.file_name}` : ''), last_sender: 'founder', last_at: Date.now(), needs_reply: false, unread: 0 });
           convos.sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
           paintList();
         } catch (ex) { fail(ex); ta.value = body; }
+        finally { send.disabled = false; send.classList.remove('loading'); }
       });
       if (matchMedia('(max-width: 760px)').matches) window.scrollTo({ top: th.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
       else ta.focus();

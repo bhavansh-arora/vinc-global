@@ -252,6 +252,10 @@ addColumn('news', 'file_name', 'file_name TEXT');
 addColumn('news', 'file_mime', 'file_mime TEXT');
 addColumn('news', 'file_size', 'file_size INTEGER');
 addColumn('news', 'edited_at', 'edited_at INTEGER');
+addColumn('messages', 'file_stored', 'file_stored TEXT');
+addColumn('messages', 'file_name', 'file_name TEXT');
+addColumn('messages', 'file_mime', 'file_mime TEXT');
+addColumn('messages', 'file_size', 'file_size INTEGER');
 // Investors who join through the STEAM-IE share swap ('steam_ie'); NULL for everyone else.
 addColumn('users', 'investor_type', 'investor_type TEXT');
 

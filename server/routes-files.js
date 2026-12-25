@@ -59,9 +59,42 @@ r.get('/doc/:id/sheet', async (req, res) => {
   const d = db.prepare('SELECT * FROM documents WHERE id = ?').get(req.params.id);
   if (!d || d.kind !== 'excel' || !canSeeDocument(req, d)) return res.status(404).json({ error: 'Not found.' });
   try {
+    const sheets = await readSheets(d.stored_name, d.original_name);
+    if (!isAdmin(req)) A.logAccess(req.user.id, 'viewed_document', d.title);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ title: d.title, sheets });
+  } catch (e) {
+    res.status(422).json({ error: 'This sheet could not be read. Try saving it again as .xlsx.' });
+  }
+});
+
+// A file sent in "Ask the Founder": only the member whose conversation it is, and the admin, can open it.
+function chatFile(req) {
+  const m = db.prepare('SELECT * FROM messages WHERE id = ? AND file_stored IS NOT NULL').get(req.params.id);
+  if (!m || !(isAdmin(req) || (A.isMember(req.user) && m.advisor_id === req.user.id))) return null;
+  return m;
+}
+r.get('/chat/:id/raw', (req, res) => {
+  const m = chatFile(req);
+  if (!m || !/^(application\/pdf|image\/)/.test(m.file_mime || '')) return res.status(404).json({ error: 'Not found.' });
+  sendStored(res, { stored_name: m.file_stored, original_name: m.file_name, mime: m.file_mime });
+});
+r.get('/chat/:id/sheet', async (req, res) => {
+  const m = chatFile(req);
+  if (!m || /^(application\/pdf|image\/)/.test(m.file_mime || '')) return res.status(404).json({ error: 'Not found.' });
+  try {
+    const sheets = await readSheets(m.file_stored, m.file_name);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ title: m.file_name, sheets });
+  } catch (e) {
+    res.status(422).json({ error: 'This sheet could not be read. Try saving it again as .xlsx.' });
+  }
+});
+
+async function readSheets(storedName, originalName) {
     const wb = new ExcelJS.Workbook();
-    const p = up.storedPath(d.stored_name);
-    if (/\.csv$/i.test(d.original_name || '')) await wb.csv.readFile(p); else await wb.xlsx.readFile(p);
+    const p = up.storedPath(storedName);
+    if (/\.csv$/i.test(originalName || '')) await wb.csv.readFile(p); else await wb.xlsx.readFile(p);
     const MAX_ROWS = 3000, MAX_COLS = 80;
     const sheets = [];
     wb.eachSheet((ws) => {
@@ -88,13 +121,8 @@ r.get('/doc/:id/sheet', async (req, res) => {
       while (rows.length && rows[rows.length - 1].length === 0) rows.pop();
       sheets.push({ name: ws.name, cols, rows, truncated: ws.rowCount > MAX_ROWS });
     });
-    if (!isAdmin(req)) A.logAccess(req.user.id, 'viewed_document', d.title);
-    res.setHeader('Cache-Control', 'no-store, private');
-    res.json({ title: d.title, sheets });
-  } catch (e) {
-    res.status(422).json({ error: 'This sheet could not be read. Try saving it again as .xlsx.' });
-  }
-});
+    return sheets;
+}
 
 // Links: the address to show (embeddable form) and whether the site allows being shown inside the portal.
 r.get('/doc/:id/link', async (req, res) => {

@@ -34,6 +34,7 @@ const GROUPS = {
   certificate: ['pdf', 'jpg', 'png'],
   news: ['pdf', 'jpg', 'png', 'webp', 'mp4', 'mov', 'webm'],
   invoice: ['pdf', 'jpg', 'png'],
+  chat: ['pdf', 'jpg', 'png', 'webp', 'xlsx', 'csv'],
 };
 
 function typeForExt(ext) {
@@ -69,8 +70,8 @@ function single(groupOf) {
       if (ext === '.xls') return fail('Old .xls files are not supported. Please save the sheet as .xlsx and upload again.');
       if (!type || !allowed.includes(type)) return fail(`This file type is not allowed here. Allowed: ${allowed.map((t) => TYPES[t].exts.join(', ')).join(', ')}.`);
       const fd = fs.openSync(req.file.path, 'r');
-      const head = Buffer.alloc(512);
-      fs.readSync(fd, head, 0, 512, 0);
+      const buf = Buffer.alloc(512);
+      const head = buf.subarray(0, fs.readSync(fd, buf, 0, 512, 0));
       fs.closeSync(fd);
       if (!TYPES[type].test(head)) return fail('The file contents do not match its extension.');
       if (!VIDEO_TYPES.includes(type) && req.file.size > MAX_MB * 1024 * 1024) return fail(`Files other than videos can be up to ${MAX_MB} MB.`);

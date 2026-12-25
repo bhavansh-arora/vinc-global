@@ -204,6 +204,7 @@ r.delete('/users/:id', (req, res) => {
     ...db.prepare('SELECT member_sig AS stored_name FROM agreements WHERE user_id = ? AND member_sig IS NOT NULL').all(u.id),
     ...db.prepare('SELECT executed_name AS stored_name FROM agreements WHERE user_id = ? AND executed_name IS NOT NULL').all(u.id),
     ...db.prepare('SELECT stored_name FROM advisor_invoices WHERE user_id = ?').all(u.id),
+    ...db.prepare('SELECT file_stored AS stored_name FROM messages WHERE advisor_id = ? AND file_stored IS NOT NULL').all(u.id),
   ];
   db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
   files.forEach((f) => up.removeStored(f.stored_name));

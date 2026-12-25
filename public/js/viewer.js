@@ -286,4 +286,5 @@
   VG.openStored = function (title, mime, src, subtitle) {
     open({ kind: mime === 'application/pdf' ? 'pdf' : 'image', title, src, subtitle });
   };
+  VG.openSheet = function (title, sheetSrc, subtitle) { open({ kind: 'excel', title, sheetSrc, subtitle }); };
 })();
