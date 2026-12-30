@@ -149,7 +149,8 @@
       const wrap = document.createElement('div');
       wrap.className = 'fd-page' + (pagesWithFields.has(n) ? ' has-fields' : '');
       wrap.style.aspectRatio = `${vp.width} / ${vp.height}`;
-      wrap.innerHTML = `<canvas></canvas><span class="fd-pg">Page ${n} of ${pdf.numPages}</span>`;
+      // The canvas starts with the page's own proportions, so the page has its height before it is drawn.
+      wrap.innerHTML = `<canvas width="${Math.round(vp.width)}" height="${Math.round(vp.height)}"></canvas><span class="fd-pg">Page ${n} of ${pdf.numPages}</span>`;
       host.appendChild(wrap);
       pages.push({ n, page, vp, wrap, drawnAt: 0 });
     }
@@ -244,6 +245,8 @@
         const width = p.wrap.clientWidth;
         if (!width || Math.abs(width - p.drawnAt) < 2) continue;
         p.drawnAt = width;
+        // Each page's height is set from its width here, so no layout (scrolling panels, grids, zoom) can squash it.
+        p.wrap.style.height = (width * p.vp.height / p.vp.width).toFixed(1) + 'px';
         const scale = width / p.vp.width;
         const dpr = Math.min(2.5, window.devicePixelRatio || 1);
         const vp = p.page.getViewport({ scale: scale * dpr });
@@ -255,7 +258,10 @@
     }
     await render();
     let t = null;
-    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(render, 200); });
+    const later = () => { clearTimeout(t); t = setTimeout(render, 150); };
+    window.addEventListener('resize', later);
+    // Also redraw when the document's own box changes width (a dialog opening, a panel appearing), not just the window.
+    if (window.ResizeObserver) new ResizeObserver(later).observe(host);
     sync();
     return {
       sync,
