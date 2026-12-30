@@ -224,3 +224,22 @@ test('admin uploads any agreement, its blanks are found, and it is sent to a gro
   assert.equal(listed.find((c) => c.id === up.body.id).executed, 1);
   assert.equal((await admin('DELETE', `/api/admin/agreements/custom/${up.body.id}`)).body.ok, true);
 });
+
+test('blank suggestions: the date, a two-column signature block and later notice forms', () => {
+  const b = (id, page, x, line, hint) => ({ id, page, x, w: 215, line, hint });
+  const s = AGM.suggestBlanks([
+    { id: 1, page: 1, x: 97, w: 31, line: 219, hint: 'this' }, { id: 2, page: 1, x: 174, w: 110, line: 219, hint: 'day of' }, { id: 3, page: 1, x: 307, w: 23, line: 219, hint: ', 20' },
+    b(4, 1, 303, 333, 'Name:'),
+    b(5, 12, 304, 193, 'Signature:'), b(6, 12, 77, 214, 'Signature:'), b(7, 12, 304, 230, 'Name:'),
+    b(8, 12, 304, 267, 'Date:'), b(9, 12, 77, 290, 'Date:'), b(10, 12, 304, 304, 'Place:'), b(11, 12, 77, 327, 'Place:'),
+    b(12, 14, 82, 200, 'I,'), b(13, 14, 107, 219, 'dated'), b(14, 14, 70, 485, ''),
+  ]);
+  const mode = Object.fromEntries(s.map((x) => [x.id, x.mode]));
+  assert.deepEqual([mode[1], mode[2], mode[3]], ['date', 'date', 'date'], 'the year goes with the day and month');
+  assert.equal(mode[4], 'member');
+  assert.deepEqual([mode[5], mode[6], mode[7], mode[8], mode[9], mode[10], mode[11]],
+    ['member_signature', 'company_signature', 'member_name', 'member_date', 'company_date', 'member_place', 'company_place']);
+  assert.deepEqual([mode[12], mode[13], mode[14]], ['skip', 'skip', 'skip'], 'a notice form after the signing page is left blank');
+  // A single "Signature:" (no company column) is not guessed
+  assert.equal(AGM.suggestBlanks([b(1, 3, 77, 300, 'Signature:')])[0].mode, 'skip');
+});

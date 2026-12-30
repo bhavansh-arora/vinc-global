@@ -728,7 +728,39 @@ async function prepareStandard(t) {
 
 /** Blanks as found, with a first guess at what each is for. */
 function suggestBlanks(blanks) {
-  return blanks.map((b) => ({ ...b, mode: suggestMode(b.hint), label: (b.hint || '').replace(/[\s:.-]+$/, '') || `Blank ${b.id}`, value: '' }));
+  const out = blanks.map((b) => ({ ...b, mode: suggestMode(b.hint), label: (b.hint || '').replace(/[\s:.-]+$/, '') || `Blank ${b.id}`, value: '' }));
+  const hintOf = (b) => String(b.hint || '').trim().toLowerCase();
+  // "this ___ day of ___, 20___": the year sits on the same line as the other date blanks.
+  for (const b of out) {
+    if (b.mode === 'member' && /^,?\s*20$/.test(hintOf(b)) && out.some((o) => o !== b && o.page === b.page && o.mode === 'date' && Math.abs(o.line - b.line) < 3)) b.mode = 'date';
+  }
+  // A two-column signature block ("Signature:" on both sides of the page): the left column is the company's,
+  // the right one the member's. Name, Date and Place lines under each "Signature:" follow its side.
+  const pages = [...new Set(out.map((b) => b.page))];
+  for (const page of pages) {
+    const sigs = out.filter((b) => b.page === page && /^signature:?$/.test(hintOf(b)));
+    const mid = 297.6;
+    const side = (b) => (b.x + b.w / 2 < mid ? 'company' : 'member');
+    if (!(sigs.some((b) => side(b) === 'company') && sigs.some((b) => side(b) === 'member'))) continue;
+    const top = Math.min(...sigs.map((b) => b.line)) - 5;
+    for (const b of out) {
+      if (b.page !== page || b.line < top || b.line > top + 200) continue;
+      const h = hintOf(b), who = side(b);
+      if (/^signature:?$/.test(h)) b.mode = `${who}_signature`;
+      else if (/^date:?$/.test(h)) b.mode = `${who}_date`;
+      else if (/^place:?$/.test(h)) b.mode = `${who}_place`;
+      else if (/^name:?$/.test(h) && who === 'member') b.mode = 'member_name';
+    }
+  }
+  // After the signing page, a page with "I, ____" is a form for later (an option or withdrawal notice):
+  // nothing on it is filled in when signing.
+  const signPage = Math.max(0, ...out.filter((b) => /_signature$/.test(b.mode)).map((b) => b.page));
+  if (signPage) {
+    for (const page of pages.filter((pg) => pg > signPage && out.some((b) => b.page === pg && /^i,?$/.test(hintOf(b))))) {
+      for (const b of out) if (b.page === page) b.mode = 'skip';
+    }
+  }
+  return out;
 }
 
 function openAgreement(userId, kind, templateId) {
