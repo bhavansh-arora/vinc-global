@@ -413,6 +413,7 @@ dialog.dlg .dlg-foot { display: flex; justify-content: flex-end; gap: 10px; padd
 .gate::before { content: ""; position: absolute; inset: 0; z-index: -2; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 75%); }
 .gate canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 .gate-card { width: min(620px, 100%); text-align: center; animation: vg-rise var(--dur-4) var(--ease-out); }
+.gate-news { width: min(720px, 100%); margin-top: 28px; text-align: left; animation: vg-rise var(--dur-4) var(--ease-out) both; animation-delay: .25s; }
 .gate-card h1 { font-size: clamp(2rem, 4.4vw, 2.9rem); }
 .gate-art { width: 150px; height: 150px; margin: 0 auto 18px; position: relative; }
 .gate-art .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--ink) 22%, transparent); animation: vg-spin 30s linear infinite; }
@@ -879,3 +880,46 @@ dialog.dlg.cfg-dlg { width: min(1180px, calc(100vw - 24px)); }
 .link-card-ic svg { width: 30px; height: 30px; }
 .link-card h3 { margin: 6px 0 8px; }
 .link-card .muted { margin: 0 auto 18px; max-width: 34em; }
+
+
+/* ---------------------------------------------------------------- New Year look (public/js/newyear.js; 1-7 January) */
+.ny-strip { position: fixed; inset: 0 0 auto 0; height: 4px; z-index: 300; pointer-events: none;
+  background: linear-gradient(90deg, #E0961F, #FFD98A, #3FB3A4, #D06A93, #FFD98A, #E0961F); background-size: 300% 100%; animation: ny-shimmer 9s linear infinite; }
+@keyframes ny-shimmer { to { background-position: 300% 0; } }
+html.ny .brand { position: relative; }
+html.ny .brand::after { content: var(--ny-year); position: absolute; top: -9px; right: -14px; font: 700 .62rem/1 var(--mono); letter-spacing: .06em; color: #5A3A05; padding: .32em .5em; border-radius: 999px;
+  background: linear-gradient(135deg, #FFE3A3, #F0B44C); box-shadow: 0 2px 8px rgba(224, 150, 31, .35); rotate: 8deg; pointer-events: none; }
+html.ny .side .brand::after { right: 4px; top: -4px; }
+html.ny .brand:has(.global)::after { right: -10px; }
+.ny-show { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 400; pointer-events: none; }
+.ny-card { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; z-index: 250; width: min(460px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px 14px 14px 12px; border-radius: 18px; background: color-mix(in srgb, var(--card) 94%, #F0B44C); border: 1px solid color-mix(in srgb, #F0B44C 55%, var(--line));
+  box-shadow: 0 18px 50px rgba(60, 35, 10, .22); animation: ny-in .7s var(--ease-out, ease) .4s both; }
+.ny-card.out { animation: ny-out .35s ease forwards; }
+@keyframes ny-in { from { opacity: 0; translate: -50% 24px; } }
+@keyframes ny-out { to { opacity: 0; translate: -50% 16px; } }
+.ny-card .ny-spark { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 0; cursor: pointer; font-size: 1.25rem; color: #5A3A05;
+  background: linear-gradient(135deg, #FFE3A3, #F0B44C); animation: ny-twinkle 2.4s ease-in-out infinite; }
+@keyframes ny-twinkle { 50% { transform: rotate(18deg) scale(1.08); box-shadow: 0 0 0 6px rgba(240, 180, 76, .18); } }
+.ny-card .ny-text { flex: 1; min-width: 0; display: grid; gap: 3px; font-size: .9rem; line-height: 1.4; color: var(--ink-2); }
+.ny-card .ny-text b { font-family: Lora, Georgia, serif; font-size: 1.1rem; color: var(--ink); }
+.ny-card .ny-link { font-weight: 700; color: var(--amber-ink, #9A5B0A); text-decoration: none; margin-top: 2px; }
+.ny-card .ny-link:hover { text-decoration: underline; }
+.ny-card .ny-x { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+.ny-card .ny-x:hover { background: var(--paper-2); color: var(--ink); }
+@media (max-width: 700px) { .ny-card { bottom: 86px; } }
+.ny-hero { display: inline-flex; gap: .5em; align-items: center; margin: 0 0 12px; padding: .4em .95em; border-radius: 999px; font: 700 .82rem/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  color: #5A3A05; background: linear-gradient(135deg, #FFE3A3, #F0B44C); box-shadow: 0 6px 20px rgba(224, 150, 31, .3); animation: ny-glow 3s ease-in-out infinite; }
+@keyframes ny-glow { 50% { box-shadow: 0 6px 28px rgba(224, 150, 31, .55); } }
+.ny-hero-fw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+html.ny .hero-grid { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .ny-strip, .ny-card .ny-spark, .ny-hero { animation: none; } }
+@media print { .ny-strip, .ny-card, .ny-show { display: none !important; } }
+html.ny .hero { position: relative; }
+
+.ny-card .ny-pill { display: none; }
+.ny-card.mini { width: auto; padding: 6px 8px 6px 6px; gap: 8px; align-items: center; border-radius: 999px; cursor: pointer; }
+.ny-card.mini .ny-text { display: none; }
+.ny-card.mini .ny-pill { display: inline; font: 700 .8rem/1 var(--mono); letter-spacing: .06em; color: var(--ink); white-space: nowrap; }
+.ny-card.mini .ny-spark { width: 30px; height: 30px; font-size: 1rem; border-radius: 50%; }
+.ny-card.mini .ny-x { font-size: 1.1rem; padding: 0 4px; }

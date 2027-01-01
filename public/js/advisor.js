@@ -91,6 +91,7 @@
         </div></div>`;
     }
     gate.innerHTML = html;
+    gateNews(gate);
     VG.bubbles($('#gate-canvas'), { density: 0.7 });
     gate.querySelectorAll('[data-brand]').forEach((el) => { el.innerHTML = VG.wordmark + '<span class="global">Global</span>'; });
     const sb = gate.querySelector('[data-sound-toggle]');
@@ -117,6 +118,19 @@
         } catch { /* keep trying */ }
       }, 20000);
     }
+  }
+
+  // While waiting (or after a preview ends) members still read the news.
+  async function gateNews(gate) {
+    let list = [];
+    try { list = (await VG.api('/api/auth/news/mine')).news || []; } catch { return; }
+    if (!list.length || !gate.isConnected) return;
+    const box = document.createElement('section');
+    box.className = 'gate-news';
+    box.setAttribute('aria-label', 'News from VINC');
+    box.innerHTML = `<div class="card"><div class="card-head"><h3>News from VINC</h3></div><div class="news-list">${list.slice(0, 6).map(newsItem).join('')}</div></div>`;
+    gate.querySelector('.gate').appendChild(box);
+    VG.bindNewsFiles(box, list);
   }
 
   // Approved while waiting: the door swings open, you walk in, then the portal rises into place.

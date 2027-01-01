@@ -327,6 +327,40 @@ function seed() {
 }
 seed();
 
+// The New Year 2027 message to all stakeholders: added once to a running site (one that already has members),
+// pinned and public, so it shows on the landing page and to every member. The admin can edit or delete it like
+// any post; it is never added again. Fresh installs and installs after January 2027 skip it.
+const NEW_YEAR_2027 = {
+  title: 'Happy New Year 2027 from VINC',
+  tag: 'New Year',
+  body: `Dear advisors, investors and friends of VINC,
+
+As 2027 begins, thank you. Your trust, your advice and your backing have carried VINC this far, and we are grateful to have you with us.
+
+So far we have launched three products:
+• VINC Learning Centre (vinc-lab.com): a Bengaluru studio where students build, with hands-on robotics, electronics, coding and AI.
+• VINC Lab · Kaushal Bodh LMS (lms.vinc-lab.com): NCERT's Kaushal Bodh skill programme for CBSE Grades 6 to 8, ready for schools to run under their own name.
+• VINC Code (code.vinc-lab.com): children in Classes 3 to 8 learn to code by helping Vinc the robot find its missing parts.
+
+Lots of new and exciting updates are on the way this year. We will share each one here in News first, so do keep an eye on this page.
+
+Wishing you and your families a happy, healthy and successful 2027.
+
+Rachit Arora
+Founder & CEO, VINC Deeptech`,
+};
+function seedNewYear() {
+  if (db.prepare("SELECT 1 FROM settings WHERE key = 'seeded_news_new_year_2027'").get()) return;
+  if (Date.now() >= Date.UTC(2027, 1, 1)) return;
+  if (!db.prepare("SELECT 1 FROM users WHERE role != 'admin' LIMIT 1").get()) return;
+  tx(() => {
+    db.prepare("INSERT INTO news (title, body, tag, visibility, pinned, created_at) VALUES (?, ?, ?, 'public', 1, ?)")
+      .run(NEW_YEAR_2027.title, NEW_YEAR_2027.body, NEW_YEAR_2027.tag, Date.now());
+    db.prepare("INSERT INTO settings (key, value) VALUES ('seeded_news_new_year_2027', ?)").run(String(Date.now()));
+  });
+  console.log('[seed] New Year 2027 message posted to News');
+}
+
 function getSettings() {
   const out = { ...DEFAULT_SETTINGS };
   for (const r of db.prepare('SELECT key, value FROM settings').all()) out[r.key] = r.value;
@@ -338,4 +372,6 @@ function tx(fn) {
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-module.exports = { db, DATA_DIR, UPLOAD_DIR, getSettings, tx };
+seedNewYear();
+
+module.exports = { db, DATA_DIR, UPLOAD_DIR, getSettings, tx, NEW_YEAR_2027, seedNewYear };

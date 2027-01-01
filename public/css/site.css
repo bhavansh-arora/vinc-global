@@ -87,13 +87,14 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 @keyframes lp-marquee { to { transform: translateX(-50%); } }
 
 /* Platform cards */
-.platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.platforms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+@media (max-width: 1180px) { .platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); } .platforms .platform.code { grid-column: 1 / -1; } }
 @media (max-width: 860px) { .platforms { grid-template-columns: 1fr; } }
 .platform { display: flex; flex-direction: column; gap: 14px; padding: clamp(22px, 3vw, 32px); border-radius: calc(var(--radius) + 4px); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-sm); position: relative; overflow: hidden; transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out); }
 .platform:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
 .platform::after { content: ""; position: absolute; width: 280px; height: 280px; right: -110px; top: -120px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--f) 22%, transparent), transparent 70%); pointer-events: none; transition: scale var(--dur-4) var(--ease-out); }
 .platform:hover::after { scale: 1.25; }
-.platform.lab { --f: var(--amber); } .platform.lms { --f: var(--teal); }
+.platform.lab { --f: var(--amber); } .platform.lms { --f: var(--teal); } .platform.code { --f: var(--plum); }
 .platform .top { display: flex; align-items: center; gap: 12px; }
 .platform .badge-ic { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: color-mix(in srgb, var(--f) 16%, var(--card)); color: var(--f); flex: none; }
 .platform .badge-ic svg { width: 28px; height: 28px; }
@@ -246,6 +247,7 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 .platform .badge-ic svg { transition: scale .5s var(--ease-spring); }
 .platform.lab .badge-ic svg { animation: pl-bob 3.2s var(--ease-in-out) infinite; transform-origin: 50% 90%; }
 .platform.lms .badge-ic svg { animation: pl-page 4s var(--ease-in-out) infinite; }
+.platform.code .badge-ic svg { animation: pl-bob 2.6s var(--ease-in-out) infinite; }
 @keyframes pl-bob { 0%, 100% { rotate: -6deg; } 50% { rotate: 6deg; } }
 @keyframes pl-page { 0%, 70%, 100% { scale: 1 1; } 80% { scale: -1 1; } 90% { scale: 1 1; } }
 .platform:hover .badge-ic svg { scale: 1.15; }

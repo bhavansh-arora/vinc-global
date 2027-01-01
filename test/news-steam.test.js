@@ -235,3 +235,49 @@ test('STEAM-IE shareholders are investors with no onboarding agreement for now',
   assert.equal(ap.status, 200, JSON.stringify(ap.body));
   assert.match(ap.body.uid, /^VG-SIE-/);
 });
+
+test('news reaches members whose temporary access ended or who are waiting for approval', async () => {
+  const admin = client(), anon = client();
+  await admin('POST', '/api/auth/login', { uid: 'admin', password: 'Vinc@2026' });
+  const post = await admin('POST', '/api/admin/news', undefined, newsForm({ title: 'Members update', body: 'For members.', visibility: 'members', notify: '0' }, PNG, 'pic.png', 'image/png'));
+  assert.equal(post.status, 200, JSON.stringify(post.body));
+  const { m, user } = await activeMember(admin, 'advisor', 'Preview Over');
+  // The temporary window has closed
+  db.prepare('UPDATE users SET access_expires_at = ? WHERE uid = ?').run(Date.now() - 1000, user.uid);
+  assert.equal((await m('GET', '/api/member/overview')).status, 403, 'the portal itself stays closed');
+  const mine = await m('GET', '/api/auth/news/mine');
+  assert.equal(mine.body.all, true);
+  assert.ok(mine.body.news.some((n) => n.title === 'Members update'), 'members-only news is shown');
+  assert.equal((await m('GET', `/api/auth/news/${post.body.id}/file`)).status, 200, 'and its picture opens');
+  // Waiting for approval
+  db.prepare("UPDATE users SET status = 'pending' WHERE uid = ?").run(user.uid);
+  assert.ok((await m('GET', '/api/auth/news/mine')).body.news.some((n) => n.title === 'Members update'));
+  // Revoked members and visitors get public posts only
+  db.prepare("UPDATE users SET status = 'revoked' WHERE uid = ?").run(user.uid);
+  assert.equal((await m('GET', '/api/auth/news/mine')).body.all, false);
+  assert.ok(!(await m('GET', '/api/auth/news/mine')).body.news.some((n) => n.title === 'Members update'));
+  assert.ok(!(await anon('GET', '/api/auth/news/mine')).body.news.some((n) => n.title === 'Members update'));
+  assert.equal((await anon('GET', `/api/auth/news/${post.body.id}/file`)).status, 404);
+});
+
+test('the New Year 2027 message is posted once, pinned and public', () => {
+  const { seedNewYear, NEW_YEAR_2027 } = require('../server/db.js');
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM news WHERE title = ?').get(NEW_YEAR_2027.title).n;
+  db.prepare("DELETE FROM settings WHERE key = 'seeded_news_new_year_2027'").run();
+  const realNow = Date.now;
+  try {
+    Date.now = () => Date.UTC(2027, 0, 1, 6);
+    seedNewYear(); seedNewYear();
+    assert.equal(count(), 1, 'added once on a site with members');
+    const n = db.prepare('SELECT * FROM news WHERE title = ?').get(NEW_YEAR_2027.title);
+    assert.equal(n.visibility, 'public'); assert.equal(n.pinned, 1);
+    assert.match(n.body, /code\.vinc-lab\.com/);
+    db.prepare('DELETE FROM news WHERE id = ?').run(n.id);
+    seedNewYear();
+    assert.equal(count(), 0, 'once deleted by the admin it does not come back');
+    db.prepare("DELETE FROM settings WHERE key = 'seeded_news_new_year_2027'").run();
+    Date.now = () => Date.UTC(2027, 2, 1);
+    seedNewYear();
+    assert.equal(count(), 0, 'not added after January');
+  } finally { Date.now = realNow; }
+});

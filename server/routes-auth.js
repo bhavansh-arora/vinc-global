@@ -31,11 +31,20 @@ r.get('/news', (_req, res) => {
   res.json(db.prepare(`SELECT ${NEWS_COLS} FROM news WHERE visibility = 'public' ORDER BY pinned DESC, created_at DESC LIMIT 6`).all());
 });
 
+// News for whoever is signed in. Members, observers and the admin see every post, including members whose
+// temporary access has ended or who are still waiting for approval; anyone else sees the public posts.
+const seesAllNews = (u) => !!u && (u.role === 'admin'
+  || ((A.isMember(u) || u.role === 'observer') && ['active', 'expired', 'pending'].includes(A.accessState(u))));
+r.get('/news/mine', (req, res) => {
+  const all = seesAllNews(req.user);
+  res.json({ all, news: db.prepare(`SELECT ${NEWS_COLS} FROM news ${all ? '' : "WHERE visibility = 'public'"} ORDER BY pinned DESC, created_at DESC LIMIT 30`).all() });
+});
+
 // The PDF or image published with a news post. Public posts are open to everyone; members-only posts need
 // an active member (or the admin). Shown inline, never cached.
 r.get('/news/:id/file', (req, res) => {
   const n = db.prepare('SELECT * FROM news WHERE id = ?').get(req.params.id);
-  const ok = n && n.file_stored && (n.visibility === 'public' || (req.user && (req.user.role === 'admin' || A.accessState(req.user) === 'active')));
+  const ok = n && n.file_stored && (n.visibility === 'public' || (req.user && (req.user.role === 'admin' || A.accessState(req.user) === 'active' || seesAllNews(req.user))));
   if (!ok) return res.status(404).json({ error: 'Not found.' });
   const fs = require('node:fs');
   const p = require('node:path').resolve(require('./uploads').storedPath(n.file_stored));
