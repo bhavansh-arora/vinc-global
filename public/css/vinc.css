@@ -117,6 +117,20 @@ p { margin: 0 0 1em; }
 /* ---------- Brand ---------- */
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .brand svg.wordmark { height: 32px; width: auto; display: block; }
+/* The VINC Global logo (VG.logo). Its ink and GLOBAL colours follow the theme and the band it sits on. */
+.vinc-logo { display: block; width: auto; overflow: visible; --lg-ink: #22211F; --lg-global: #552706; --lg-dash: #E36D11; --lg-shadow: rgba(163, 67, 10, .5); }
+:root[data-theme="dark"] .vinc-logo { --lg-ink: #F4EDE4; --lg-global: #F0B44C; --lg-shadow: rgba(0, 0, 0, .45); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .vinc-logo { --lg-ink: #F4EDE4; --lg-global: #F0B44C; --lg-shadow: rgba(0, 0, 0, .45); } }
+.vinc-logo .lg-ink path { fill: var(--lg-ink); stroke: var(--lg-ink); stroke-width: 10; stroke-linejoin: round; }
+.vinc-logo .lg-shadow path { fill: var(--lg-shadow); }
+.vinc-logo .lg-dash path { fill: var(--lg-dash); }
+.vinc-logo .lg-global text { font: 800 100px 'DM Sans', Montserrat, Arial, sans-serif; fill: var(--lg-global); }
+.vinc-logo .lg-tag { font: italic 500 74px 'DM Sans', Arial, sans-serif; fill: var(--lg-ink); }
+.vinc-logo .lg-tm circle { fill: none; stroke: var(--lg-ink); stroke-width: 6; }
+.vinc-logo .lg-tm text { font: 800 34px 'DM Sans', Arial, sans-serif; fill: var(--lg-ink); }
+.brand .vinc-logo { height: 50px; }
+@media (max-width: 600px) { .brand .vinc-logo { height: 44px; } }
+.side .brand .vinc-logo { height: 52px; }
 .brand .wm-amber { fill: var(--amber); }
 .brand .wm-teal { fill: var(--teal); }
 .brand .wm-teal2 { fill: var(--teal-2); }
@@ -890,7 +904,8 @@ html.ny .brand { position: relative; }
 html.ny .brand::after { content: var(--ny-year); position: absolute; top: -9px; right: -14px; font: 700 .62rem/1 var(--mono); letter-spacing: .06em; color: #5A3A05; padding: .32em .5em; border-radius: 999px;
   background: linear-gradient(135deg, #FFE3A3, #F0B44C); box-shadow: 0 2px 8px rgba(224, 150, 31, .35); rotate: 8deg; pointer-events: none; }
 html.ny .side .brand::after { right: 4px; top: -4px; }
-html.ny .brand:has(.global)::after { right: -10px; }
+html.ny .brand::after { top: -6px; right: -18px; }
+html.ny .side .brand::after { right: 0; top: -2px; }
 .ny-show { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 400; pointer-events: none; }
 .ny-card { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; z-index: 250; width: min(460px, calc(100vw - 32px)); display: flex; gap: 12px; align-items: flex-start;
   padding: 14px 14px 14px 12px; border-radius: 18px; background: color-mix(in srgb, var(--card) 94%, #F0B44C); border: 1px solid color-mix(in srgb, #F0B44C 55%, var(--line));

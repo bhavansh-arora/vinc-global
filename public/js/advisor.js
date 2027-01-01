@@ -93,7 +93,7 @@
     gate.innerHTML = html;
     gateNews(gate);
     VG.bubbles($('#gate-canvas'), { density: 0.7 });
-    gate.querySelectorAll('[data-brand]').forEach((el) => { el.innerHTML = VG.wordmark + '<span class="global">Global</span>'; });
+    gate.querySelectorAll('[data-brand]').forEach((el) => { el.innerHTML = VG.logo(); });
     const sb = gate.querySelector('[data-sound-toggle]');
     sb.innerHTML = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
     sb.classList.toggle('on', !!(window.VGAmbient && window.VGAmbient.playing));

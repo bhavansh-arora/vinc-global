@@ -34,7 +34,7 @@
     host.classList.add('qs');
     host.innerHTML = `<div class="qs-floor"></div><div class="qs-spill"></div>
       <div class="qs-door ${o.mode === 'waiting' ? '' : 'open'}">
-        <div class="qs-sign"><img src="/img/vinc-mark.svg" alt=""><span>VINC</span></div>
+        <div class="qs-sign"><img src="/img/favicon.svg" alt=""><span>VINC</span></div>
         <div class="qs-inside"><span class="qs-rays"></span></div>
         <div class="qs-panel"><i class="knob"></i>${o.mode === 'waiting' ? `<span class="qs-wait">${VG.icon.clock}</span>` : ''}</div>
       </div>`;

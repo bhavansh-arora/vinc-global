@@ -8,7 +8,10 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F7F0E3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1B130D" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="/img/vinc-mark.svg" type="image/svg+xml">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400..800&family=Lora:ital,wght@0,500..700;1,500..700&display=swap">
@@ -24,14 +27,12 @@
   <div class="wrap header-row">
     <a class="brand" href="/" data-brand></a>
     <nav class="nav" id="nav" aria-label="Main">
-      <a href="#platforms">What we build</a>
-      <a href="#why">Why now</a>
+      <a href="#platforms">Products</a>
       <a href="#portal">The portal</a>
-      <a href="#onboarding">Onboarding</a>
       <a href="#news" id="nav-news" hidden>News</a>
-      <a href="#request">Request an ID</a>
+      <a href="#request">Request access</a>
+      <a href="/signup" class="nav-menu-only">Activate a VINC ID</a>
       <div class="nav-auth">
-        <a class="btn btn-ghost btn-sm" href="/signup">Activate ID</a>
         <a class="btn btn-primary btn-sm" href="/login">Log in</a>
       </div>
     </nav>
@@ -394,6 +395,7 @@
 
 <footer class="site-footer">
   <div class="wrap">
+    <a class="brand foot-logo" href="/" data-brand data-brand-tagline data-brand-tm aria-label="VINC Global home"></a>
     <div class="foot">
       <blockquote>Skills students can hold, show, and build a future on.</blockquote>
       <a class="btn btn-amber" href="#request">Request a VINC ID</a>

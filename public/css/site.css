@@ -26,7 +26,9 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 .menu-btn[aria-expanded="true"] i::after { translate: 0 0; rotate: -45deg; }
 .progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; }
 .progress i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, var(--olive), var(--amber), var(--rust), var(--plum)); }
-@media (max-width: 1020px) {
+.nav-menu-only { display: none !important; }
+@media (max-width: 860px) {
+  .nav.open .nav-menu-only { display: block !important; }
   .menu-btn { display: inline-flex; }
   .nav { position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; padding: 12px 16px 18px; background: var(--paper); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); display: none; }
   .nav.open { display: flex; animation: vg-rise var(--dur-3) var(--ease-out); }
@@ -186,6 +188,10 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 .auth-art::after { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(color-mix(in srgb, var(--on-band) 6%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--on-band) 6%, transparent) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 30% 60%, #000 20%, transparent 75%); }
 .auth-art .brand { color: var(--on-band); }
 .auth-art .brand .wm-ink { fill: var(--on-band); } .auth-art .brand .wm-ink-s { stroke: var(--on-band); }
+.auth-art .vinc-logo, .site-footer .vinc-logo { --lg-ink: var(--on-band); --lg-global: var(--band-accent); }
+.auth-art > .brand .vinc-logo { height: 84px; }
+.foot-logo { display: inline-block; margin-bottom: 18px; }
+.foot-logo .vinc-logo { height: 84px; }
 .auth-art .brand .global { color: var(--band-accent); border-color: color-mix(in srgb, var(--on-band) 25%, transparent); }
 .auth-art .label { color: var(--band-accent); }
 .auth-art h2 { font-size: clamp(2rem, 3.6vw, 3rem); max-width: 12em; }

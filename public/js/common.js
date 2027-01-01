@@ -144,16 +144,38 @@
   };
 
   // ---------- Brand: the VINC mark from vinc-lab.com with "Global" ----------
-  VG.wordmark = `<svg class="wordmark" viewBox="0 0 372 124" role="img" aria-label="VINC">
-    <g class="wm-amber"><polygon points="4,24 40,24 84,116 56,116"/><polygon points="62,116 80,116 140,4 122,4"/><rect x="130" y="4" width="238" height="6" rx="3"/></g>
-    <path class="wm-teal" d="M57.5 58 q9 -5 18 0 t17.5 0 L73.5 92 Z"/>
-    <g class="wm-teal2"><circle cx="69" cy="47" r="4"/><circle cx="80" cy="36" r="3"/><circle cx="72" cy="27" r="2.2"/></g>
-    <g class="wm-ink"><rect x="156" y="24" width="22" height="92"/><rect x="196" y="24" width="22" height="92"/><rect x="250" y="24" width="22" height="92"/><polygon points="196,24 218,24 272,116 250,116"/></g>
-    <path class="wm-ink-s" d="M357 45 A35 35 0 1 0 357 95" fill="none" stroke-width="22"/>
-  </svg>`;
+  // The VINC Global logo ("The sum of parts"), redrawn as a vector from the brand artwork so it is sharp at any size
+  // and follows the light and dark themes. Coordinates are the artwork's pixels. Options: global (the GLOBAL line
+  // with its dashes), tagline, tm (the trade mark sign).
+  let logoN = 0;
+  VG.logo = function ({ global = true, tagline = false, tm = false } = {}) {
+    const id = 'lg' + (++logoN);
+    const top = tm ? 66 : 112, bottom = tagline ? 716 : global ? 628 : 526;
+    const left = 178, right = tm ? 1912 : 1842;
+    const V_LEFT = 'M192 211 H331 L466 446 Q482 478 462 503 Q452 515 432 515 H378 Z';
+    const V_RIGHT = 'M484 442 L441 356 L541 205 Q575 131 650 131 H1832 L1790 174 H706 Q672 174 652 190 Z';
+    const INC = ['M651 206 H763 V518 H651 Z', 'M793 206 H904 L1134 416 V206 H1242 V518 H1108 L904 329 V518 H793 Z',
+      'M1765 206 L1697 284 H1436 Q1366 284 1366 358 Q1366 433 1436 433 H1675 L1742 518 H1398 Q1261 518 1261 362 Q1261 206 1398 206 Z'];
+    // GLOBAL: each letter placed where it sits in the artwork (x, width)
+    const letters = [['G', 567, 94], ['L', 742, 67], ['O', 874, 102], ['B', 1047, 83], ['A', 1196, 102], ['L', 1364, 69]];
+    return `<svg class="vinc-logo" viewBox="${left} ${top} ${right - left} ${bottom - top}" role="img" aria-label="VINC Global${tagline ? ': the sum of parts' : ''}">
+      <defs>
+        <linearGradient id="${id}v" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#FFCB05"/><stop offset=".55" stop-color="#FF9A0A"/><stop offset="1" stop-color="#F86B04"/></linearGradient>
+        <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2=".2"><stop offset="0" stop-color="#FFB300"/><stop offset=".6" stop-color="#FFA000"/><stop offset="1" stop-color="#F98A00"/></linearGradient>
+      </defs>
+      <g class="lg-shadow" transform="translate(5 7)"><path d="${V_LEFT}"/><path d="${V_RIGHT}"/></g>
+      <path d="${V_LEFT}" fill="url(#${id}v)"/><path d="${V_RIGHT}" fill="url(#${id}b)"/>
+      <g class="lg-ink">${INC.map((d) => `<path d="${d}"/>`).join('')}</g>
+      ${global ? `<g class="lg-dash"><path d="M285 589 L402 581 L519 589 L402 597 Z"/><path d="M1476 589 L1583 581 L1689 589 L1583 597 Z"/></g>
+      <g class="lg-global">${letters.map(([c, x, w]) => `<text x="${x}" y="619" textLength="${w}" lengthAdjust="spacingAndGlyphs">${c}</text>`).join('')}</g>` : ''}
+      ${tagline ? '<text class="lg-tag" x="482" y="694" textLength="1008" lengthAdjust="spacing">The sum of parts</text>' : ''}
+      ${tm ? '<g class="lg-tm"><circle cx="1866" cy="105" r="33"/><text x="1866" y="117" text-anchor="middle">TM</text></g>' : ''}
+    </svg>`;
+  };
+  VG.wordmark = VG.logo({ global: false });
   function paintBrand() {
     document.querySelectorAll('[data-brand]').forEach((el) => {
-      el.innerHTML = VG.wordmark + '<span class="global">Global</span>';
+      el.innerHTML = VG.logo({ tagline: el.hasAttribute('data-brand-tagline'), tm: el.hasAttribute('data-brand-tm') });
       if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', 'VINC Global home');
     });
   }
